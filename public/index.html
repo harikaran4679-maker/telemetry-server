@@ -1,1988 +1,770 @@
-<!DOCTYPE html>
-<html lang="en">
+// ============================================================
+// TEAM RENEW TELEMETRY SERVER
+//
+// ESP32
+//    ↓
+// HiveMQ Cloud MQTT
+//    ↓
+// Node.js / Render
+//    ├── Team Dashboard       → /
+//    ├── Driver Dashboard     → /driver
+//    └── InfluxDB
+//
+// IMPORTANT
+//
+// Dashboard CONNECTED ≠ ESP32 CONNECTED
+//
+// Socket.IO connection only tells us:
+// Browser <-> Node.js is connected.
+//
+// ESP32 status is determined ONLY from:
+// Last MQTT telemetry received from ESP32.
+//
+// If telemetry is not received within DEVICE_TIMEOUT_MS:
+// ESP32 = DISCONNECTED
+//
+// ============================================================
+
+require("dotenv").config();
+
+const path = require("path");
+const express = require("express");
+const http = require("http");
+const mqtt = require("mqtt");
+const { Server } = require("socket.io");
+
+const {
+    InfluxDB,
+    Point
+} = require("@influxdata/influxdb-client");
+
+
+// ============================================================
+// EXPRESS
+// ============================================================
+
+const app = express();
+
+app.set(
+    "trust proxy",
+    1
+);
+
+app.use(
+    express.json()
+);
+
+
+// ============================================================
+// HTTP SERVER
+// ============================================================
+
+const server =
+    http.createServer(app);
+
+
+// ============================================================
+// SOCKET.IO
+// ============================================================
+
+const io =
+    new Server(
+        server,
+        {
+            cors: {
+                origin: "*",
+                methods: [
+                    "GET",
+                    "POST"
+                ]
+            }
+        }
+    );
+
+
+// ============================================================
+// PUBLIC FOLDER
+// ============================================================
+
+const PUBLIC_DIR =
+    path.join(
+        __dirname,
+        "public"
+    );
+
+app.use(
+    express.static(
+        PUBLIC_DIR
+    )
+);
+
+
+// ============================================================
+// PORT
+// ============================================================
 
-<head>
+const PORT =
+    Number(
+        process.env.PORT
+    ) || 10000;
 
-<meta charset="UTF-8">
 
-<meta
-    name="viewport"
-    content="width=device-width, initial-scale=1.0"
->
+// ============================================================
+// PUBLIC URL
+// ============================================================
 
-<title>Team ReNew Telemetry</title>
+const PUBLIC_URL =
+    process.env.PUBLIC_URL ||
+    process.env.RENDER_EXTERNAL_URL ||
+    `http://localhost:${PORT}`;
 
 
-<!-- =====================================================
-     LEAFLET
-===================================================== -->
+// ============================================================
+// DEVICE TELEMETRY TIMEOUT
+// ============================================================
+//
+// IMPORTANT
+//
+// This is NOT the MQTT connection timeout.
+//
+// This determines whether the ESP32 is actually sending
+// telemetry.
+//
+// Example:
+//
+// ESP32 sends every 1 second.
+//
+// DEVICE_TIMEOUT_MS = 5000
+//
+// If no packet arrives for 5 seconds:
+//
+// ESP32 = DISCONNECTED
+//
+// ============================================================
 
-<link
-    rel="stylesheet"
-    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-/>
+const DEVICE_TIMEOUT_MS =
+    Number(
+        process.env.DEVICE_TIMEOUT_MS
+    ) || 5000;
 
-<script
-    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js">
-</script>
 
+// ============================================================
+// SHARED GPS ROUTE
+// ============================================================
 
-<!-- =====================================================
-     SOCKET.IO
-===================================================== -->
+const routeHistory = [];
 
-<script src="/socket.io/socket.io.js"></script>
+const MAX_ROUTE_POINTS = 5000;
 
 
-<style>
+// ============================================================
+// TELEMETRY STATE
+// ============================================================
 
-/* =========================================================
-   GLOBAL
-========================================================= */
+let telemetrySequence = 0;
 
-* {
-    box-sizing: border-box;
-}
+let lastTelemetry = null;
 
-html,
-body {
+let lastTelemetryTime = null;
 
-    margin: 0;
-    padding: 0;
+let totalTelemetryPackets = 0;
 
-    width: 100%;
-    height: 100%;
+let invalidTelemetryPackets = 0;
 
-    background: #050505;
 
-    color: white;
+// ============================================================
+// ESP32 DEVICE STATUS
+// ============================================================
+//
+// IMPORTANT
+//
+// This variable represents the ESP32 telemetry device.
+//
+// It does NOT represent:
+//
+// - Browser connection
+// - Socket.IO connection
+// - MQTT server connection
+//
+// ============================================================
 
-    font-family:
-        Arial,
-        Helvetica,
-        sans-serif;
+let deviceConnected = false;
 
-}
 
-body {
+// ============================================================
+// INFLUXDB CLIENT
+// ============================================================
 
-    padding: 5px;
+let influxDB = null;
 
-    overflow: hidden;
+let writeApi = null;
 
-}
 
+// ============================================================
+// MQTT CLIENT
+// ============================================================
 
-/* =========================================================
-   MAIN DASHBOARD
+let mqttClient = null;
 
-   LEFT  = TELEMETRY
-   RIGHT = MAP
 
-========================================================= */
+// ============================================================
+// CONFIGURATION CHECK
+// ============================================================
 
-.dashboard {
+console.log("");
 
-    width: 100%;
-    height: calc(100vh - 10px);
+console.log(
+    "================================================"
+);
 
-    display: grid;
+console.log(
+    "Checking configuration..."
+);
 
-    grid-template-columns:
-        minmax(0, 66%)
-        minmax(400px, 34%);
+console.log(
+    "================================================"
+);
 
-    grid-template-rows:
-        72px
-        52px
-        205px
-        52px
-        minmax(0, 1fr);
+console.log("");
 
-    gap: 5px;
 
-    overflow: hidden;
+// ============================================================
+// REQUIRED VARIABLES
+// ============================================================
 
-}
+const requiredVariables = [
 
+    "INFLUX_URL",
+    "INFLUX_TOKEN",
+    "INFLUX_ORG",
+    "INFLUX_BUCKET",
 
-/* =========================================================
-   COMMON BOX
-========================================================= */
+    "MQTT_HOST",
+    "MQTT_USERNAME",
+    "MQTT_PASSWORD",
+    "MQTT_TOPIC"
 
-.logo-box,
-.title-box,
-.status-box,
-.throttle-box,
-.card,
-.small-card,
-.info-card,
-.map-panel,
-.map-header,
-.slope-panel {
+];
 
-    background: #080808;
 
-    border:
-        1px solid
-        #292929;
+// ============================================================
+// CHECK VARIABLES
+// ============================================================
 
-}
+let configurationOK = true;
 
-
-/* =========================================================
-   HEADER
-========================================================= */
-
-.header {
-
-    grid-column: 1;
-
-    grid-row: 1;
-
-    height: 72px;
-
-    display: grid;
-
-    grid-template-columns:
-        20%
-        60%
-        20%;
-
-    gap: 5px;
-
-}
-
-
-/* =========================================================
-   LOGO
-========================================================= */
-
-.logo-box {
-
-    display: flex;
-
-    align-items: center;
-
-    justify-content: center;
-
-}
-
-.logo-box img {
-
-    max-width: 90px;
-
-    max-height: 60px;
-
-    object-fit: contain;
-
-}
-
-
-/* =========================================================
-   TITLE
-========================================================= */
-
-.title-box {
-
-    display: flex;
-
-    align-items: center;
-
-    justify-content: center;
-
-    border-bottom:
-        3px solid
-        #00aaff;
-
-    font-size: 38px;
-
-    font-weight: 900;
-
-    letter-spacing: 5px;
-
-    white-space: nowrap;
-
-}
-
-.title-white {
-
-    color: white;
-
-}
-
-.title-blue {
-
-    color: #00aaff;
-
-}
-
-
-/* =========================================================
-   STATUS
-========================================================= */
-
-.status-box {
-
-    display: flex;
-
-    align-items: center;
-
-    justify-content: center;
-
-    gap: 8px;
-
-    font-size: 14px;
-
-    font-weight: 900;
-
-    letter-spacing: 1px;
-
-}
-
-.status-dot {
-
-    width: 11px;
-
-    height: 11px;
-
-    border-radius: 50%;
-
-    background: #00ff88;
-
-    box-shadow:
-        0 0 12px
-        #00ff88;
-
-}
-
-.status-off {
-
-    background: #ff2222;
-
-    box-shadow:
-        0 0 12px
-        #ff2222;
-
-}
-
-
-/* =========================================================
-   THROTTLE
-========================================================= */
-
-.throttle-box {
-
-    grid-column: 1;
-
-    grid-row: 2;
-
-    height: 52px;
-
-    display: grid;
-
-    grid-template-columns:
-        100px
-        1fr
-        70px;
-
-    align-items: center;
-
-    gap: 12px;
-
-    padding:
-        8px 12px;
-
-}
-
-.throttle-label {
-
-    color: #888;
-
-    font-weight: bold;
-
-    letter-spacing: 1px;
-
-}
-
-.throttle-track {
-
-    height: 18px;
-
-    background: #1d1d1d;
-
-    border:
-        1px solid
-        #444;
-
-    overflow: hidden;
-
-}
-
-.throttle-fill {
-
-    height: 100%;
-
-    width: 0%;
-
-    background:
-        linear-gradient(
-            90deg,
-            #008dcc,
-            #00bfff
-        );
-
-    transition:
-        width 0.15s linear;
-
-}
-
-.throttle-value {
-
-    text-align: right;
-
-    font-weight: bold;
-
-}
-
-
-/* =========================================================
-   MAIN METRICS
-========================================================= */
-
-.metrics {
-
-    grid-column: 1;
-
-    grid-row: 3;
-
-    display: grid;
-
-    grid-template-columns:
-        repeat(3, 1fr);
-
-    gap: 5px;
-
-    min-height: 0;
-
-}
-
-
-.card {
-
-    border-top:
-        3px solid
-        #00aaff;
-
-    display: flex;
-
-    flex-direction: column;
-
-    align-items: center;
-
-    justify-content: center;
-
-}
-
-.card-label {
-
-    color: #888;
-
-    font-size: 14px;
-
-    font-weight: bold;
-
-    letter-spacing: 1px;
-
-    text-transform: uppercase;
-
-    text-align: center;
-
-}
-
-.card-value {
-
-    font-size: 44px;
-
-    font-weight: 900;
-
-    margin-top: 10px;
-
-}
-
-.speed-value {
-
-    color: #00aaff;
-
-}
-
-.fc-value,
-.motor-value {
-
-    color: white;
-
-}
-
-.unit {
-
-    color: #777;
-
-    font-size: 12px;
-
-    margin-top: 4px;
-
-}
-
-
-/* =========================================================
-   SMALL METRICS
-========================================================= */
-
-.small-metrics {
-
-    grid-column: 1;
-
-    grid-row: 4;
-
-    display: grid;
-
-    grid-template-columns:
-        repeat(3, 1fr);
-
-    gap: 5px;
-
-}
-
-.small-card {
-
-    height: 52px;
-
-    display: flex;
-
-    align-items: center;
-
-    justify-content: center;
-
-    gap: 7px;
-
-}
-
-.small-label {
-
-    color: #777;
-
-    font-size: 12px;
-
-}
-
-.small-value {
-
-    color: white;
-
-    font-size: 17px;
-
-    font-weight: bold;
-
-}
-
-
-/* =========================================================
-   INFORMATION
-========================================================= */
-
-.information {
-
-    grid-column: 1;
-
-    grid-row: 5;
-
-    display: grid;
-
-    grid-template-columns:
-        repeat(3, 1fr);
-
-    gap: 5px;
-
-    min-height: 0;
-
-}
-
-
-.info-card {
-
-    min-width: 0;
-
-    min-height: 0;
-
-    overflow: hidden;
-
-}
-
-.info-title {
-
-    height: 42px;
-
-    display: flex;
-
-    align-items: center;
-
-    padding:
-        0 12px;
-
-    border-bottom:
-        1px solid
-        #292929;
-
-    color: #00aaff;
-
-    font-size: 14px;
-
-    font-weight: bold;
-
-    letter-spacing: 1px;
-
-}
-
-.info-content {
-
-    padding:
-        4px 12px;
-
-}
-
-.row {
-
-    display: flex;
-
-    justify-content: space-between;
-
-    align-items: center;
-
-    padding:
-        7px 0;
-
-    border-bottom:
-        1px solid
-        #1f1f1f;
-
-    font-size: 13px;
-
-}
-
-.row span:first-child {
-
-    color: #777;
-
-}
-
-.row span:last-child {
-
-    font-weight: bold;
-
-}
-
-
-/* =========================================================
-   WARNING
-========================================================= */
-
-.warning {
-
-    height:
-        calc(
-            100% - 42px
-        );
-
-    display: flex;
-
-    align-items: center;
-
-    justify-content: center;
-
-    color: #00ff88;
-
-    font-size: 20px;
-
-    font-weight: 900;
-
-    text-align: center;
-
-}
-
-
-/* =========================================================
-   RIGHT MAP PANEL
-
-   IMPORTANT:
-   NO ROUTE LINE
-   NO GPS FOOTER
-   NO OVERLAY
-
-========================================================= */
-
-.map-panel {
-
-    grid-column: 2;
-
-    grid-row: 1 / 6;
-
-    width: 100%;
-
-    height: 100%;
-
-    min-width: 0;
-
-    min-height: 0;
-
-    display: grid;
-
-    grid-template-rows:
-        48px
-        minmax(0, 1fr)
-        58px;
-
-    overflow: hidden;
-
-}
-
-
-/* =========================================================
-   MAP HEADER
-========================================================= */
-
-.map-header {
-
-    grid-row: 1;
-
-    height: 48px;
-
-    display: flex;
-
-    align-items: center;
-
-    justify-content: space-between;
-
-    padding:
-        0 12px;
-
-    background: #080808;
-
-    z-index: 10;
-
-}
-
-.map-title {
-
-    color: #00aaff;
-
-    font-size: 16px;
-
-    font-weight: 900;
-
-    letter-spacing: 2px;
-
-}
-
-
-/* =========================================================
-   CLEAR BUTTON
-========================================================= */
-
-.clear-button {
-
-    background: #050505;
-
-    color: #00aaff;
-
-    border:
-        1px solid
-        #00aaff;
-
-    padding:
-        7px 13px;
-
-    cursor: pointer;
-
-    font-size: 11px;
-
-    font-weight: bold;
-
-}
-
-.clear-button:hover {
-
-    background: #00aaff;
-
-    color: #000;
-
-}
-
-
-/* =========================================================
-   MAP AREA
-
-   FULL AVAILABLE HEIGHT
-========================================================= */
-
-.map-container {
-
-    grid-row: 2;
-
-    position: relative;
-
-    width: 100%;
-
-    height: 100%;
-
-    min-height: 0;
-
-    overflow: hidden;
-
-}
-
-#teamMap {
-
-    position: absolute;
-
-    top: 0;
-    left: 0;
-
-    width: 100%;
-    height: 100%;
-
-}
-
-
-/* =========================================================
-   SLOPE PANEL
-
-   SMALL BUT CLEAR
-========================================================= */
-
-.slope-panel {
-
-    grid-row: 3;
-
-    height: 58px;
-
-    display: flex;
-
-    align-items: center;
-
-    justify-content: center;
-
-    gap: 12px;
-
-    background: #080808;
-
-    border-top:
-        2px solid
-        #262626;
-
-}
-
-.slope-label {
-
-    color: #777;
-
-    font-size: 13px;
-
-    font-weight: bold;
-
-    letter-spacing: 3px;
-
-}
-
-.slope-value {
-
-    color: #00aaff;
-
-    font-size: 30px;
-
-    font-weight: 900;
-
-}
-
-.slope-unit {
-
-    color: #888;
-
-    font-size: 11px;
-
-    font-weight: bold;
-
-}
-
-
-/* =========================================================
-   LEAFLET
-========================================================= */
-
-.leaflet-container {
-
-    background: #111;
-
-}
-
-
-/* =========================================================
-   LEAFLET ZOOM
-========================================================= */
-
-.leaflet-control-zoom a {
-
-    background:
-        #111 !important;
-
-    color:
-        #fff !important;
-
-    border-color:
-        #333 !important;
-
-}
-
-
-/* =========================================================
-   LEAFLET ATTRIBUTION
-========================================================= */
-
-.leaflet-control-attribution {
-
-    background:
-        rgba(
-            0,
-            0,
-            0,
-            0.75
-        ) !important;
-
-    color:
-        white !important;
-
-}
-
-.leaflet-control-attribution a {
-
-    color:
-        #00aaff !important;
-
-}
-
-
-/* =========================================================
-   VEHICLE MARKER
-
-   SMALL BLUE TRIANGLE
-   NO BLUE ROUTE
-========================================================= */
-
-.vehicle-marker {
-
-    width: 0;
-
-    height: 0;
-
-    border-left:
-        8px solid
-        transparent;
-
-    border-right:
-        8px solid
-        transparent;
-
-    border-bottom:
-        18px solid
-        #00aaff;
-
-    filter:
-        drop-shadow(
-            0 2px 3px
-            rgba(
-                0,
-                0,
-                0,
-                0.9
-            )
-        );
-
-}
-
-
-/* =========================================================
-   MEDIUM SCREEN
-========================================================= */
-
-@media
-(max-width: 1300px)
-and
-(min-width: 901px) {
-
-    .dashboard {
-
-        grid-template-columns:
-            minmax(0, 64%)
-            minmax(380px, 36%);
-
-    }
-
-    .title-box {
-
-        font-size: 32px;
-
-        letter-spacing: 4px;
-
-    }
-
-    .card-value {
-
-        font-size: 38px;
-
-    }
-
-}
-
-
-/* =========================================================
-   MOBILE
-========================================================= */
-
-@media
-(max-width: 900px) {
-
-    body {
-
-        overflow-y: auto;
-
-    }
-
-    .dashboard {
-
-        width: 100%;
-
-        height: auto;
-
-        min-height: 100vh;
-
-        display: grid;
-
-        grid-template-columns: 1fr;
-
-        grid-template-rows:
-            72px
-            52px
-            120px
-            52px
-            auto
-            500px;
-
-        gap: 5px;
-
-        overflow: visible;
-
-    }
-
-    .header {
-
-        grid-column: 1;
-
-        grid-row: 1;
-
-    }
-
-    .throttle-box {
-
-        grid-column: 1;
-
-        grid-row: 2;
-
-    }
-
-    .metrics {
-
-        grid-column: 1;
-
-        grid-row: 3;
-
-    }
-
-    .small-metrics {
-
-        grid-column: 1;
-
-        grid-row: 4;
-
-    }
-
-    .information {
-
-        grid-column: 1;
-
-        grid-row: 5;
-
-        min-height: 400px;
-
-    }
-
-    .map-panel {
-
-        grid-column: 1;
-
-        grid-row: 6;
-
-        height: 500px;
-
-        min-height: 500px;
-
-    }
-
-    .title-box {
-
-        font-size: 26px;
-
-        letter-spacing: 3px;
-
-    }
-
-}
-
-
-/* =========================================================
-   SMALL MOBILE
-========================================================= */
-
-@media
-(max-width: 600px) {
-
-    .header {
-
-        grid-template-columns:
-            80px
-            1fr
-            100px;
-
-    }
-
-    .title-box {
-
-        font-size: 20px;
-
-        letter-spacing: 2px;
-
-    }
-
-    .status-box {
-
-        font-size: 9px;
-
-    }
-
-    .metrics {
-
-        grid-template-columns:
-            repeat(3, 1fr);
-
-    }
-
-    .card-label {
-
-        font-size: 8px;
-
-    }
-
-    .card-value {
-
-        font-size: 26px;
-
-    }
-
-    .information {
-
-        grid-template-columns: 1fr;
-
-    }
-
-    .info-card {
-
-        min-height: 300px;
-
-    }
-
-    .map-panel {
-
-        height: 450px;
-
-        min-height: 450px;
-
-    }
-
-}
-
-</style>
-
-</head>
-
-
-<body>
-
-
-<div class="dashboard">
-
-
-<!-- =====================================================
-     HEADER
-===================================================== -->
-
-<div class="header">
-
-
-    <div class="logo-box">
-
-        <img
-            src="/team-renew-logo.png"
-            alt="Team ReNew"
-        >
-
-    </div>
-
-
-    <div class="title-box">
-
-        <span class="title-white">
-            TEAM
-        </span>
-
-        <span class="title-blue">
-            &nbsp;ReNew
-        </span>
-
-    </div>
-
-
-    <div
-        class="status-box"
-        id="statusBox"
-    >
-
-        <span
-            class="status-dot"
-            id="statusDot"
-        ></span>
-
-        <span id="statusText">
-            CONNECTED
-        </span>
-
-    </div>
-
-
-</div>
-
-
-<!-- =====================================================
-     THROTTLE
-===================================================== -->
-
-<div class="throttle-box">
-
-
-    <div class="throttle-label">
-        THROTTLE
-    </div>
-
-
-    <div class="throttle-track">
-
-        <div
-            class="throttle-fill"
-            id="throttleFill"
-        ></div>
-
-    </div>
-
-
-    <div
-        class="throttle-value"
-        id="throttle"
-    >
-        -- %
-    </div>
-
-
-</div>
-
-
-<!-- =====================================================
-     MAIN METRICS
-===================================================== -->
-
-<div class="metrics">
-
-
-    <div class="card">
-
-        <div class="card-label">
-            Fuel Cell Power
-        </div>
-
-        <div
-            class="card-value fc-value"
-            id="fcPower"
-        >
-            --
-        </div>
-
-        <div class="unit">
-            W
-        </div>
-
-    </div>
-
-
-    <div class="card">
-
-        <div class="card-label">
-            Speed
-        </div>
-
-        <div
-            class="card-value speed-value"
-            id="speed"
-        >
-            --
-        </div>
-
-        <div class="unit">
-            km/h
-        </div>
-
-    </div>
-
-
-    <div class="card">
-
-        <div class="card-label">
-            Motor Power
-        </div>
-
-        <div
-            class="card-value motor-value"
-            id="motorPower"
-        >
-            --
-        </div>
-
-        <div class="unit">
-            W
-        </div>
-
-    </div>
-
-
-</div>
-
-
-<!-- =====================================================
-     SMALL METRICS
-===================================================== -->
-
-<div class="small-metrics">
-
-
-    <div class="small-card">
-
-        <span class="small-label">
-            ACCEL
-        </span>
-
-        <span
-            class="small-value"
-            id="accel"
-        >
-            --
-        </span>
-
-        <span class="unit">
-            m/s²
-        </span>
-
-    </div>
-
-
-    <div class="small-card">
-
-        <span class="small-label">
-            DISTANCE
-        </span>
-
-        <span
-            class="small-value"
-            id="distance"
-        >
-            --
-        </span>
-
-        <span class="unit">
-            m
-        </span>
-
-    </div>
-
-
-    <div class="small-card">
-
-        <span class="small-label">
-            DECELERATION
-        </span>
-
-        <span
-            class="small-value"
-            id="decel"
-        >
-            --
-        </span>
-
-        <span class="unit">
-            m/s²
-        </span>
-
-    </div>
-
-
-</div>
-
-
-<!-- =====================================================
-     INFORMATION
-===================================================== -->
-
-<div class="information">
-
-
-    <!-- MOTOR INFO -->
-
-    <div class="info-card">
-
-        <div class="info-title">
-            MOTOR INFO
-        </div>
-
-
-        <div class="info-content">
-
-
-            <div class="row">
-
-                <span>
-                    Vehicle
-                </span>
-
-                <span id="vehicle">
-                    --
-                </span>
-
-            </div>
-
-
-            <div class="row">
-
-                <span>
-                    Bus Voltage
-                </span>
-
-                <span>
-
-                    <span id="busVoltage">
-                        --
-                    </span>
-
-                    V
-
-                </span>
-
-            </div>
-
-
-            <div class="row">
-
-                <span>
-                    Motor Current
-                </span>
-
-                <span>
-
-                    <span id="motorCurrent">
-                        --
-                    </span>
-
-                    A
-
-                </span>
-
-            </div>
-
-
-            <div class="row">
-
-                <span>
-                    Motor RPM
-                </span>
-
-                <span id="motorRPM">
-                    --
-                </span>
-
-            </div>
-
-
-            <div class="row">
-
-                <span>
-                    Motor Temperature
-                </span>
-
-                <span>
-
-                    <span id="motorTemp">
-                        --
-                    </span>
-
-                    °C
-
-                </span>
-
-            </div>
-
-
-            <div class="row">
-
-                <span>
-                    Throttle
-                </span>
-
-                <span>
-
-                    <span id="motorThrottle">
-                        --
-                    </span>
-
-                    %
-
-                </span>
-
-            </div>
-
-
-        </div>
-
-    </div>
-
-
-    <!-- WARNING -->
-
-    <div class="info-card">
-
-        <div class="info-title">
-            WARNING / INSTRUCTION
-        </div>
-
-
-        <div
-            class="warning"
-            id="warning"
-        >
-            SYSTEM NORMAL
-        </div>
-
-    </div>
-
-
-    <!-- FUEL CELL INFO -->
-
-    <div class="info-card">
-
-        <div class="info-title">
-            FUEL CELL INFO
-        </div>
-
-
-        <div class="info-content">
-
-
-            <div class="row">
-
-                <span>
-                    Voltage
-                </span>
-
-                <span>
-
-                    <span id="fcVoltage">
-                        --
-                    </span>
-
-                    V
-
-                </span>
-
-            </div>
-
-
-            <div class="row">
-
-                <span>
-                    Current
-                </span>
-
-                <span>
-
-                    <span id="fcCurrent">
-                        --
-                    </span>
-
-                    A
-
-                </span>
-
-            </div>
-
-
-            <div class="row">
-
-                <span>
-                    Power
-                </span>
-
-                <span>
-
-                    <span id="fcPowerInfo">
-                        --
-                    </span>
-
-                    W
-
-                </span>
-
-            </div>
-
-
-            <div class="row">
-
-                <span>
-                    Stack Temp
-                </span>
-
-                <span>
-
-                    <span id="stackTemp">
-                        --
-                    </span>
-
-                    °C
-
-                </span>
-
-            </div>
-
-
-            <div class="row">
-
-                <span>
-                    H₂ Leak
-                </span>
-
-                <span>
-
-                    <span id="h2Leak">
-                        --
-                    </span>
-
-                    V
-
-                </span>
-
-            </div>
-
-
-            <div class="row">
-
-                <span>
-                    Environment
-                </span>
-
-                <span>
-
-                    <span id="envTemp">
-                        --
-                    </span>
-
-                    °C
-
-                </span>
-
-            </div>
-
-
-            <div class="row">
-
-                <span>
-                    Battery Voltage
-                </span>
-
-                <span>
-
-                    <span id="batteryVoltage">
-                        --
-                    </span>
-
-                    V
-
-                </span>
-
-            </div>
-
-
-            <div class="row">
-
-                <span>
-                    Battery Current
-                </span>
-
-                <span>
-
-                    <span id="batteryCurrent">
-                        --
-                    </span>
-
-                    A
-
-                </span>
-
-            </div>
-
-
-            <div class="row">
-
-                <span>
-                    Error Flag
-                </span>
-
-                <span id="errorFlag">
-                    --
-                </span>
-
-            </div>
-
-
-        </div>
-
-    </div>
-
-
-</div>
-
-
-<!-- =====================================================
-     RIGHT MAP PANEL
-===================================================== -->
-
-<div class="map-panel">
-
-
-    <!-- =================================================
-         MAP HEADER
-    ================================================= -->
-
-    <div class="map-header">
-
-        <div class="map-title">
-            LIVE MAP
-        </div>
-
-
-        <button
-            class="clear-button"
-            id="clearMarker"
-        >
-            CENTER
-        </button>
-
-    </div>
-
-
-    <!-- =================================================
-         MAP
-    ================================================= -->
-
-    <div class="map-container">
-
-        <div id="teamMap"></div>
-
-    </div>
-
-
-    <!-- =================================================
-         SLOPE
-    ================================================= -->
-
-    <div class="slope-panel">
-
-        <div class="slope-label">
-            SLOPE
-        </div>
-
-
-        <div
-            class="slope-value"
-            id="slope"
-        >
-            --
-        </div>
-
-
-        <div class="slope-unit">
-            DEG
-        </div>
-
-    </div>
-
-
-</div>
-
-
-</div>
-
-
-<script>
-
-/* =========================================================
-   SOCKET.IO
-========================================================= */
-
-const socket = io();
-
-
-/* =========================================================
-   HELPER
-========================================================= */
-
-function valueOrDash(
-    value,
-    digits = 2
+for (
+    const variable
+    of requiredVariables
 ) {
 
-    const n =
-        Number(value);
-
     if (
-        !Number.isFinite(n)
+        !process.env[variable]
     ) {
 
-        return "--";
+        configurationOK =
+            false;
+
+        console.error(
+            `✗ ${variable} is missing`
+        );
 
     }
 
-    return n.toFixed(
-        digits
+    else {
+
+        console.log(
+            `✓ ${variable} configured`
+        );
+
+    }
+
+}
+
+console.log("");
+
+
+// ============================================================
+// CONFIGURATION RESULT
+// ============================================================
+
+if (
+    !configurationOK
+) {
+
+    console.error(
+        "⚠ Some environment variables are missing."
+    );
+
+    console.error(
+        "The server may not connect correctly."
+    );
+
+}
+
+else {
+
+    console.log(
+        "✓ All required environment variables configured."
+    );
+
+}
+
+console.log("");
+
+
+// ============================================================
+// DEVICE STATUS HELPER
+// ============================================================
+
+function getDeviceStatus() {
+
+    if (
+        lastTelemetryTime === null
+    ) {
+
+        return false;
+
+    }
+
+    const elapsed =
+        Date.now() -
+        lastTelemetryTime;
+
+    return (
+        elapsed <= DEVICE_TIMEOUT_MS
     );
 
 }
 
 
-/* =========================================================
-   CONNECTION
-========================================================= */
+// ============================================================
+// EMIT DEVICE STATUS
+// ============================================================
 
-const statusText =
-    document.getElementById(
-        "statusText"
-    );
+function emitDeviceStatus(
+    force = false
+) {
 
-
-const statusDot =
-    document.getElementById(
-        "statusDot"
-    );
+    const newStatus =
+        getDeviceStatus();
 
 
-socket.on(
-    "connect",
-    () => {
+    if (
+        force ||
+        newStatus !== deviceConnected
+    ) {
 
-        statusText.textContent =
-            "CONNECTED";
+        deviceConnected =
+            newStatus;
 
-        statusDot.classList.remove(
-            "status-off"
+
+        console.log(
+            `ESP32 DEVICE STATUS: ${
+                deviceConnected
+                    ? "CONNECTED"
+                    : "DISCONNECTED"
+            }`
         );
 
     }
-);
 
 
-socket.on(
-    "disconnect",
-    () => {
-
-        statusText.textContent =
-            "DISCONNECTED";
-
-        statusDot.classList.add(
-            "status-off"
-        );
-
-    }
-);
-
-
-/* =========================================================
-   MAP
-========================================================= */
-
-const map =
-    L.map(
-        "teamMap",
+    io.emit(
+        "deviceStatus",
         {
 
-            zoomControl: true,
+            connected:
+                deviceConnected,
 
-            scrollWheelZoom: true,
+            lastTelemetryReceived:
+                lastTelemetryTime,
 
-            dragging: true,
+            timeoutMs:
+                DEVICE_TIMEOUT_MS,
 
-            doubleClickZoom: true,
-
-            touchZoom: true
+            ageMs:
+                lastTelemetryTime !== null
+                    ? Date.now() - lastTelemetryTime
+                    : null
 
         }
-    ).setView(
+    );
 
-        [
-            11.0785,
-            76.9855
-        ],
+}
 
-        16
 
+// ============================================================
+// DEVICE STATUS MONITOR
+// ============================================================
+//
+// Check every second.
+//
+// This detects ESP32 failure even when:
+// - MQTT server is still connected
+// - Render server is still running
+// - Dashboard is still connected
+//
+// ============================================================
+
+const deviceStatusTimer =
+    setInterval(
+        () => {
+
+            const newStatus =
+                getDeviceStatus();
+
+
+            if (
+                newStatus !==
+                deviceConnected
+            ) {
+
+                deviceConnected =
+                    newStatus;
+
+
+                console.log("");
+
+                console.log(
+                    "================================================"
+                );
+
+                console.log(
+                    `ESP32 STATUS CHANGED → ${
+                        deviceConnected
+                            ? "CONNECTED"
+                            : "DISCONNECTED"
+                    }`
+                );
+
+                console.log(
+                    `Last telemetry: ${
+                        lastTelemetryTime
+                            ? new Date(
+                                lastTelemetryTime
+                              ).toISOString()
+                            : "NONE"
+                    }`
+                );
+
+                console.log(
+                    `Timeout: ${
+                        DEVICE_TIMEOUT_MS
+                    } ms`
+                );
+
+                console.log(
+                    "================================================"
+                );
+
+                console.log("");
+
+            }
+
+
+            // ------------------------------------------------
+            // Send current status to dashboards
+            // ------------------------------------------------
+
+            io.emit(
+                "deviceStatus",
+                {
+
+                    connected:
+                        deviceConnected,
+
+                    lastTelemetryReceived:
+                        lastTelemetryTime,
+
+                    timeoutMs:
+                        DEVICE_TIMEOUT_MS,
+
+                    ageMs:
+                        lastTelemetryTime !== null
+                            ? Date.now() -
+                              lastTelemetryTime
+                            : null
+
+                }
+            );
+
+        },
+
+        1000
     );
 
 
-/* =========================================================
-   OPEN STREET MAP
-========================================================= */
+// ============================================================
+// INFLUXDB INITIALIZATION
+// ============================================================
 
-L.tileLayer(
+if (
 
-    "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+    process.env.INFLUX_URL &&
 
-    {
+    process.env.INFLUX_TOKEN &&
 
-        maxZoom: 21,
+    process.env.INFLUX_ORG &&
 
-        minZoom: 1,
+    process.env.INFLUX_BUCKET
 
-        attribution:
-            "&copy; OpenStreetMap contributors"
+) {
 
-    }
+    influxDB =
+        new InfluxDB({
 
-).addTo(
-    map
-);
+            url:
+                process.env.INFLUX_URL,
+
+            token:
+                process.env.INFLUX_TOKEN
+
+        });
 
 
-/* =========================================================
-   VEHICLE MARKER
+    // ========================================================
+    // INFLUX WRITE API
+    // ========================================================
 
-   ONLY CURRENT POSITION
-   NO ROUTE
-========================================================= */
+    writeApi =
+        influxDB.getWriteApi(
 
-const vehicleIcon =
-    L.divIcon({
+            process.env.INFLUX_ORG,
 
-        className:
-            "vehicle-marker-wrapper",
+            process.env.INFLUX_BUCKET,
 
-        html:
-            '<div class="vehicle-marker"></div>',
+            "ms",
 
-        iconSize:
-            [
-                16,
-                18
-            ],
+            {
 
-        iconAnchor:
-            [
-                8,
-                9
-            ]
+                batchSize: 10,
+
+                flushInterval: 1000
+
+            }
+
+        );
+
+
+    // ========================================================
+    // DEFAULT TAGS
+    // ========================================================
+
+    writeApi.useDefaultTags({
+
+        source:
+            "ESP32"
 
     });
 
 
-let vehicleMarker =
-    null;
+    console.log(
+        "✓ InfluxDB initialized"
+    );
+
+}
+
+else {
+
+    console.error(
+        "✗ InfluxDB not initialized because configuration is incomplete."
+    );
+
+}
 
 
-let currentGPS =
-    null;
+// ============================================================
+// MQTT OPTIONS
+// ============================================================
+
+const mqttOptions = {
+
+    host:
+        process.env.MQTT_HOST,
+
+    port:
+        Number(
+            process.env.MQTT_PORT
+        ) || 8883,
+
+    protocol:
+        "mqtts",
+
+    username:
+        process.env.MQTT_USERNAME,
+
+    password:
+        process.env.MQTT_PASSWORD,
+
+    reconnectPeriod:
+        2000,
+
+    connectTimeout:
+        10000,
+
+    clean:
+        true
+
+};
 
 
-let hasGPS =
-    false;
+// ============================================================
+// MQTT CLIENT
+// ============================================================
 
+if (
 
-/* =========================================================
-   UPDATE VEHICLE POSITION
-========================================================= */
+    process.env.MQTT_HOST &&
 
-function updateVehiclePosition(
-    point
+    process.env.MQTT_USERNAME &&
+
+    process.env.MQTT_PASSWORD &&
+
+    process.env.MQTT_TOPIC
+
 ) {
 
-    if (!point) {
+    mqttClient =
+        mqtt.connect(
+            mqttOptions
+        );
+
+}
+
+else {
+
+    console.error(
+        "✗ MQTT client not started because configuration is incomplete."
+    );
+
+}
+
+
+// ============================================================
+// SAFE NUMBER
+// ============================================================
+
+function numberOrNull(
+    value
+) {
+
+    const number =
+        Number(value);
+
+
+    if (
+        Number.isFinite(
+            number
+        )
+    ) {
+
+        return number;
+
+    }
+
+
+    return null;
+
+}
+
+
+// ============================================================
+// ADD FLOAT FIELD
+// ============================================================
+
+function addFloatField(
+    point,
+    fieldName,
+    value
+) {
+
+    const number =
+        numberOrNull(
+            value
+        );
+
+
+    if (
+        number !== null
+    ) {
+
+        point.floatField(
+            fieldName,
+            number
+        );
+
+    }
+
+}
+
+
+// ============================================================
+// ADD INTEGER FIELD
+// ============================================================
+
+function addIntegerField(
+    point,
+    fieldName,
+    value
+) {
+
+    const number =
+        numberOrNull(
+            value
+        );
+
+
+    if (
+        number !== null
+    ) {
+
+        point.intField(
+            fieldName,
+            Math.trunc(
+                number
+            )
+        );
+
+    }
+
+}
+
+
+// ============================================================
+// ADD ROUTE POINT
+// ============================================================
+
+function addRoutePoint(
+    lat,
+    lon,
+    alt
+) {
+
+    // --------------------------------------------------------
+    // Validate
+    // --------------------------------------------------------
+
+    if (
+        lat === null ||
+        lon === null
+    ) {
 
         return;
 
     }
 
 
-    const lat =
-        Number(
-            point.lat
-        );
-
-
-    const lon =
-        Number(
-            point.lon
-        );
-
+    // --------------------------------------------------------
+    // Coordinate range
+    // --------------------------------------------------------
 
     if (
 
-        !Number.isFinite(lat)
+        lat < -90 ||
+        lat > 90 ||
 
-        ||
-
-        !Number.isFinite(lon)
-
-        ||
-
-        lat < -90
-
-        ||
-
-        lat > 90
-
-        ||
-
-        lon < -180
-
-        ||
-
+        lon < -180 ||
         lon > 180
 
     ) {
@@ -1992,123 +774,1182 @@ function updateVehiclePosition(
     }
 
 
-    currentGPS = [
-        lat,
-        lon
-    ];
-
-
-    /* =====================================================
-       CREATE MARKER
-    ===================================================== */
+    // --------------------------------------------------------
+    // Ignore zero GPS
+    // --------------------------------------------------------
 
     if (
-        !vehicleMarker
+        lat === 0 ||
+        lon === 0
     ) {
 
-        vehicleMarker =
-            L.marker(
-
-                [
-                    lat,
-                    lon
-                ],
-
-                {
-
-                    icon:
-                        vehicleIcon,
-
-                    zIndexOffset:
-                        1000
-
-                }
-
-            ).addTo(
-                map
-            );
-
-    }
-
-    else {
-
-        vehicleMarker.setLatLng(
-
-            [
-                lat,
-                lon
-            ]
-
-        );
+        return;
 
     }
 
 
-    /* =====================================================
-       CENTER FIRST GPS
-    ===================================================== */
+    // --------------------------------------------------------
+    // Create route point
+    // --------------------------------------------------------
 
-    if (!hasGPS) {
+    const routePoint = {
 
-        map.setView(
+        lat:
+            lat,
 
-            [
-                lat,
-                lon
-            ],
+        lon:
+            lon,
 
-            17
+        alt:
+            alt !== null
+                ? alt
+                : null,
 
-        );
+        timestamp:
+            Date.now()
 
-        hasGPS = true;
+    };
+
+
+    // --------------------------------------------------------
+    // Store
+    // --------------------------------------------------------
+
+    routeHistory.push(
+        routePoint
+    );
+
+
+    // --------------------------------------------------------
+    // Limit memory
+    // --------------------------------------------------------
+
+    if (
+        routeHistory.length >
+        MAX_ROUTE_POINTS
+    ) {
+
+        routeHistory.shift();
 
     }
+
+
+    // --------------------------------------------------------
+    // Send route point
+    // --------------------------------------------------------
+
+    io.emit(
+        "routePoint",
+        routePoint
+    );
 
 }
 
 
-/* =========================================================
-   ROUTE EVENTS ARE INTENTIONALLY NOT USED
-
-   This is important.
-
-   The Team Dashboard now behaves like the Driver Dashboard.
-
-   We DO NOT listen to:
-       routeHistory
-       routePoint
-
-   Therefore:
-       NO BLUE ROUTE
-========================================================= */
+// ============================================================
+// DASHBOARD ROUTES
+// ============================================================
 
 
-/* =========================================================
-   CENTER BUTTON
-========================================================= */
+// ============================================================
+// TEAM DASHBOARD
+// ============================================================
 
-document
-    .getElementById(
-        "clearMarker"
-    )
-    .addEventListener(
+app.get(
+    "/",
+    (req, res) => {
 
-        "click",
+        res.sendFile(
+            path.join(
+                PUBLIC_DIR,
+                "index.html"
+            )
+        );
+
+    }
+);
+
+
+// ============================================================
+// DRIVER DASHBOARD
+// ============================================================
+
+app.get(
+    "/driver",
+    (req, res) => {
+
+        res.sendFile(
+            path.join(
+                PUBLIC_DIR,
+                "driver.html"
+            )
+        );
+
+    }
+);
+
+
+// ============================================================
+// HEALTH CHECK
+// ============================================================
+
+app.get(
+    "/health",
+    (req, res) => {
+
+        const mqttConnected =
+            mqttClient
+                ? mqttClient.connected
+                : false;
+
+
+        const currentDeviceStatus =
+            getDeviceStatus();
+
+
+        res.status(200).json({
+
+            status:
+                "ok",
+
+            service:
+                "Team Renew Telemetry Server",
+
+            environment:
+                process.env.NODE_ENV ||
+                "development",
+
+            port:
+                PORT,
+
+            publicUrl:
+                PUBLIC_URL,
+
+
+            // ------------------------------------------------
+            // MQTT SERVER STATUS
+            // ------------------------------------------------
+
+            mqttConnected:
+                mqttConnected,
+
+
+            mqttTopic:
+                process.env.MQTT_TOPIC ||
+                null,
+
+
+            // ------------------------------------------------
+            // ESP32 STATUS
+            // ------------------------------------------------
+
+            deviceConnected:
+                currentDeviceStatus,
+
+            deviceTimeoutMs:
+                DEVICE_TIMEOUT_MS,
+
+            lastTelemetryReceived:
+                lastTelemetryTime,
+
+            telemetryAgeMs:
+                lastTelemetryTime !== null
+                    ? Date.now() -
+                      lastTelemetryTime
+                    : null,
+
+
+            // ------------------------------------------------
+            // INFLUX
+            // ------------------------------------------------
+
+            influxConfigured:
+                Boolean(
+
+                    process.env.INFLUX_URL &&
+
+                    process.env.INFLUX_TOKEN &&
+
+                    process.env.INFLUX_ORG &&
+
+                    process.env.INFLUX_BUCKET
+
+                ),
+
+
+            // ------------------------------------------------
+            // ROUTE
+            // ------------------------------------------------
+
+            routePoints:
+                routeHistory.length,
+
+
+            // ------------------------------------------------
+            // TELEMETRY
+            // ------------------------------------------------
+
+            telemetryPackets:
+                totalTelemetryPackets,
+
+            invalidTelemetryPackets:
+                invalidTelemetryPackets,
+
+            telemetrySequence:
+                telemetrySequence,
+
+
+            lastTelemetryId:
+                lastTelemetry
+                    ? lastTelemetry.telemetry_id
+                    : null,
+
+
+            lastServerTimestamp:
+                lastTelemetry
+                    ? lastTelemetry.server_timestamp
+                    : null,
+
+            lastTelemetryReceivedTime:
+                lastTelemetryTime
+
+        });
+
+    }
+);
+
+
+// ============================================================
+// SERVER START
+// ============================================================
+
+server.listen(
+
+    PORT,
+
+    "0.0.0.0",
+
+    () => {
+
+        console.log("");
+
+        console.log(
+            "================================================"
+        );
+
+        console.log(
+            "       TEAM RENEW TELEMETRY SERVER"
+        );
+
+        console.log(
+            "================================================"
+        );
+
+        console.log("");
+
+        console.log(
+            `Environment: ${
+                process.env.NODE_ENV ||
+                "development"
+            }`
+        );
+
+        console.log(
+            `Port: ${PORT}`
+        );
+
+        console.log(
+            "Host: 0.0.0.0"
+        );
+
+        console.log("");
+
+        console.log(
+            `Team Dashboard: ${PUBLIC_URL}/`
+        );
+
+        console.log(
+            `Driver Dashboard: ${PUBLIC_URL}/driver`
+        );
+
+        console.log(
+            `Health: ${PUBLIC_URL}/health`
+        );
+
+        console.log("");
+
+        console.log(
+            "MQTT: HiveMQ Cloud"
+        );
+
+        console.log(
+            "Database: InfluxDB"
+        );
+
+        console.log("");
+
+        console.log(
+            `ESP32 telemetry timeout: ${
+                DEVICE_TIMEOUT_MS
+            } ms`
+        );
+
+        console.log("");
+
+        console.log(
+            "Initial ESP32 status: DISCONNECTED"
+        );
+
+        console.log("");
+
+        console.log(
+            "Telemetry synchronization:"
+        );
+
+        console.log(
+            "✓ Same enriched packet → Team"
+        );
+
+        console.log(
+            "✓ Same enriched packet → Driver"
+        );
+
+        console.log(
+            "✓ Same telemetry_id → InfluxDB"
+        );
+
+        console.log(
+            "✓ Same server_timestamp → InfluxDB"
+        );
+
+        console.log("");
+
+        console.log(
+            "================================================"
+        );
+
+        console.log("");
+
+    }
+
+);
+
+
+// ============================================================
+// MQTT EVENTS
+// ============================================================
+
+if (
+    mqttClient
+) {
+
+
+    // ========================================================
+    // MQTT CONNECT
+    // ========================================================
+
+    mqttClient.on(
+
+        "connect",
 
         () => {
 
-            if (
-                currentGPS
-            ) {
+            console.log(
+                "✓ Connected to HiveMQ Cloud"
+            );
 
-                map.setView(
 
-                    currentGPS,
+            const topic =
+                process.env.MQTT_TOPIC;
 
-                    17
+
+            mqttClient.subscribe(
+
+                topic,
+
+                {
+                    qos: 0
+                },
+
+                (error) => {
+
+                    if (
+                        error
+                    ) {
+
+                        console.error(
+                            "✗ MQTT Subscribe Error:"
+                        );
+
+                        console.error(
+                            error.message
+                        );
+
+                        return;
+
+                    }
+
+
+                    console.log(
+                        `✓ Subscribed to: ${topic}`
+                    );
+
+                    console.log(
+                        "Waiting for ESP32 telemetry..."
+                    );
+
+                }
+
+            );
+
+        }
+
+    );
+
+
+    // ========================================================
+    // MQTT ERROR
+    // ========================================================
+
+    mqttClient.on(
+
+        "error",
+
+        (error) => {
+
+            console.error(
+                "✗ MQTT Error:",
+                error.message
+            );
+
+        }
+
+    );
+
+
+    // ========================================================
+    // MQTT RECONNECT
+    // ========================================================
+
+    mqttClient.on(
+
+        "reconnect",
+
+        () => {
+
+            console.log(
+                "↻ Reconnecting to HiveMQ..."
+            );
+
+        }
+
+    );
+
+
+    // ========================================================
+    // MQTT OFFLINE
+    // ========================================================
+
+    mqttClient.on(
+
+        "offline",
+
+        () => {
+
+            console.log(
+                "✗ MQTT Offline"
+            );
+
+        }
+
+    );
+
+
+    // ========================================================
+    // MQTT CLOSE
+    // ========================================================
+
+    mqttClient.on(
+
+        "close",
+
+        () => {
+
+            console.log(
+                "MQTT connection closed"
+            );
+
+        }
+
+    );
+
+
+    // ========================================================
+    // MQTT MESSAGE
+    // ========================================================
+
+    mqttClient.on(
+
+        "message",
+
+        async (
+
+            topic,
+            message
+
+        ) => {
+
+            try {
+
+
+                // ==================================================
+                // PARSE JSON
+                // ==================================================
+
+                const rawMessage =
+                    message.toString();
+
+
+                let data;
+
+
+                try {
+
+                    data =
+                        JSON.parse(
+                            rawMessage
+                        );
+
+                }
+
+                catch (
+                    jsonError
+                ) {
+
+                    invalidTelemetryPackets++;
+
+
+                    console.error(
+                        "✗ Invalid MQTT JSON:"
+                    );
+
+                    console.error(
+                        jsonError.message
+                    );
+
+                    console.error(
+                        rawMessage
+                    );
+
+
+                    return;
+
+                }
+
+
+                // ==================================================
+                // VALID JSON RECEIVED
+                // ==================================================
+                //
+                // THIS IS THE IMPORTANT PART.
+                //
+                // A valid telemetry packet means the ESP32 is alive.
+                //
+                // Therefore:
+                //
+                // deviceConnected = true
+                //
+                // ==================================================
+
+                const wasDisconnected =
+                    !deviceConnected;
+
+
+                deviceConnected =
+                    true;
+
+
+                lastTelemetryTime =
+                    Date.now();
+
+
+                // ==================================================
+                // TELEMETRY ID
+                // ==================================================
+
+                telemetrySequence++;
+
+
+                const telemetryId =
+                    telemetrySequence;
+
+
+                // ==================================================
+                // SERVER TIMESTAMP
+                // ==================================================
+
+                const serverTimestamp =
+                    Date.now();
+
+
+                // ==================================================
+                // CREATE ENRICHED PACKET
+                // ==================================================
+
+                const telemetry = {
+
+                    ...data,
+
+                    telemetry_id:
+                        telemetryId,
+
+                    server_timestamp:
+                        serverTimestamp
+
+                };
+
+
+                // ==================================================
+                // UPDATE SERVER STATE
+                // ==================================================
+
+                lastTelemetry =
+                    telemetry;
+
+
+                totalTelemetryPackets++;
+
+
+                // ==================================================
+                // INFORM DASHBOARDS
+                // ==================================================
+
+                io.emit(
+
+                    "deviceStatus",
+
+                    {
+
+                        connected:
+                            true,
+
+                        lastTelemetryReceived:
+                            lastTelemetryTime,
+
+                        timeoutMs:
+                            DEVICE_TIMEOUT_MS,
+
+                        ageMs:
+                            0
+
+                    }
 
                 );
+
+
+                // ==================================================
+                // CONNECTION RECOVERY LOG
+                // ==================================================
+
+                if (
+                    wasDisconnected
+                ) {
+
+                    console.log("");
+
+                    console.log(
+                        "================================================"
+                    );
+
+                    console.log(
+                        "✓ ESP32 TELEMETRY RESTORED"
+                    );
+
+                    console.log(
+                        "ESP32 STATUS → CONNECTED"
+                    );
+
+                    console.log(
+                        "================================================"
+                    );
+
+                    console.log("");
+
+                }
+
+
+                // ==================================================
+                // CONSOLE HEADER
+                // ==================================================
+
+                console.log("");
+
+                console.log(
+                    "========== MQTT TELEMETRY =========="
+                );
+
+                console.log(
+                    `MQTT Topic: ${topic}`
+                );
+
+                console.log(
+                    `Telemetry ID: ${telemetryId}`
+                );
+
+                console.log(
+                    `Server Time: ${
+                        new Date(
+                            serverTimestamp
+                        ).toISOString()
+                    }`
+                );
+
+
+                // ==================================================
+                // IMPORTANT VALUES
+                // ==================================================
+
+                console.log(
+                    `Speed: ${
+                        telemetry.speed_kmh
+                    } km/h`
+                );
+
+                console.log(
+                    `Throttle: ${
+                        telemetry.throttle
+                    } %`
+                );
+
+                console.log(
+                    `Motor Power: ${
+                        telemetry.m_power
+                    } W`
+                );
+
+                console.log(
+                    `Fuel Cell Power: ${
+                        telemetry.fc?.power
+                    } W`
+                );
+
+                console.log(
+                    `Slope: ${
+                        telemetry.slope
+                    } deg`
+                );
+
+
+                // ==================================================
+                // SEND TELEMETRY TO DASHBOARDS
+                // ==================================================
+
+                io.emit(
+
+                    "telemetry",
+
+                    telemetry
+
+                );
+
+
+                console.log(
+                    `✓ Telemetry ${telemetryId} sent to Team`
+                );
+
+                console.log(
+                    `✓ Telemetry ${telemetryId} sent to Driver`
+                );
+
+
+                // ==================================================
+                // INFLUXDB
+                // ==================================================
+
+                if (
+                    writeApi
+                ) {
+
+                    const point =
+                        new Point(
+                            "telemetry"
+                        );
+
+
+                    // =================================================
+                    // SYNCHRONIZATION
+                    // =================================================
+
+                    point.intField(
+                        "telemetry_id",
+                        telemetryId
+                    );
+
+
+                    point.intField(
+                        "server_timestamp",
+                        serverTimestamp
+                    );
+
+
+                    // =================================================
+                    // VEHICLE TAG
+                    // =================================================
+
+                    if (
+
+                        telemetry.vehicle !==
+                            undefined &&
+
+                        telemetry.vehicle !==
+                            null
+
+                    ) {
+
+                        point.tag(
+
+                            "vehicle",
+
+                            String(
+                                telemetry.vehicle
+                            )
+
+                        );
+
+                    }
+
+
+                    // =================================================
+                    // VEHICLE DATA
+                    // =================================================
+
+                    addFloatField(
+                        point,
+                        "throttle",
+                        telemetry.throttle
+                    );
+
+
+                    addFloatField(
+                        point,
+                        "accel",
+                        telemetry.accel
+                    );
+
+
+                    addFloatField(
+                        point,
+                        "decel",
+                        telemetry.decel
+                    );
+
+
+                    addFloatField(
+                        point,
+                        "slope",
+                        telemetry.slope
+                    );
+
+
+                    addFloatField(
+                        point,
+                        "ds18b20_temp",
+                        telemetry.ds18b20_temp
+                    );
+
+
+                    addFloatField(
+                        point,
+                        "bus_voltage",
+                        telemetry.bus_voltage
+                    );
+
+
+                    addFloatField(
+                        point,
+                        "motor_current",
+                        telemetry.motor_current
+                    );
+
+
+                    addFloatField(
+                        point,
+                        "m_rpm",
+                        telemetry.m_rpm
+                    );
+
+
+                    addFloatField(
+                        point,
+                        "m_power",
+                        telemetry.m_power
+                    );
+
+
+                    addFloatField(
+                        point,
+                        "speed_kmh",
+                        telemetry.speed_kmh
+                    );
+
+
+                    addFloatField(
+                        point,
+                        "distance_m",
+                        telemetry.distance_m
+                    );
+
+
+                    // =================================================
+                    // FUEL CELL
+                    // =================================================
+
+                    if (
+
+                        telemetry.fc !==
+                            undefined &&
+
+                        telemetry.fc !==
+                            null
+
+                    ) {
+
+                        addFloatField(
+                            point,
+                            "fc_voltage",
+                            telemetry.fc.voltage
+                        );
+
+
+                        addFloatField(
+                            point,
+                            "fc_current",
+                            telemetry.fc.current
+                        );
+
+
+                        addFloatField(
+                            point,
+                            "fc_power",
+                            telemetry.fc.power
+                        );
+
+
+                        addFloatField(
+                            point,
+                            "fc_stack_temp",
+                            telemetry.fc.stack_temp
+                        );
+
+
+                        addFloatField(
+                            point,
+                            "fc_h2_leak_volts",
+                            telemetry.fc.h2_leak_volts
+                        );
+
+
+                        addFloatField(
+                            point,
+                            "fc_env_temp",
+                            telemetry.fc.env_temp
+                        );
+
+
+                        addFloatField(
+                            point,
+                            "fc_batt_voltage",
+                            telemetry.fc.batt_voltage
+                        );
+
+
+                        addFloatField(
+                            point,
+                            "fc_batt_current",
+                            telemetry.fc.batt_current
+                        );
+
+
+                        addIntegerField(
+                            point,
+                            "fc_error_flag",
+                            telemetry.fc.error_flag
+                        );
+
+                    }
+
+
+                    // =================================================
+                    // GPS
+                    // =================================================
+
+                    if (
+
+                        telemetry.gps !==
+                            undefined &&
+
+                        telemetry.gps !==
+                            null
+
+                    ) {
+
+                        const lat =
+                            numberOrNull(
+                                telemetry.gps.lat
+                            );
+
+
+                        const lon =
+                            numberOrNull(
+                                telemetry.gps.lon
+                            );
+
+
+                        const alt =
+                            numberOrNull(
+                                telemetry.gps.alt
+                            );
+
+
+                        // ---------------------------------------------
+                        // InfluxDB GPS
+                        // ---------------------------------------------
+
+                        if (
+                            lat !== null
+                        ) {
+
+                            point.floatField(
+                                "gps_lat",
+                                lat
+                            );
+
+                        }
+
+
+                        if (
+                            lon !== null
+                        ) {
+
+                            point.floatField(
+                                "gps_lon",
+                                lon
+                            );
+
+                        }
+
+
+                        if (
+                            alt !== null
+                        ) {
+
+                            point.floatField(
+                                "gps_alt",
+                                alt
+                            );
+
+                        }
+
+
+                        // ---------------------------------------------
+                        // Shared route
+                        // ---------------------------------------------
+
+                        addRoutePoint(
+                            lat,
+                            lon,
+                            alt
+                        );
+
+                    }
+
+
+                    // =================================================
+                    // ESP32 CONNECTION STATUS
+                    // =================================================
+
+                    point.intField(
+                        "connected",
+                        1
+                    );
+
+
+                    // =================================================
+                    // WRITE
+                    // =================================================
+
+                    writeApi.writePoint(
+                        point
+                    );
+
+
+                    console.log(
+                        `✓ Telemetry ${telemetryId} queued for InfluxDB`
+                    );
+
+                }
+
+                else {
+
+                    console.error(
+                        `✗ Telemetry ${telemetryId} NOT written: InfluxDB unavailable`
+                    );
+
+                }
+
+
+                // ==================================================
+                // FINAL SYNC LOG
+                // ==================================================
+
+                console.log("");
+
+                console.log(
+                    "SYNC VERIFICATION"
+                );
+
+                console.log(
+                    `Packet ID : ${telemetryId}`
+                );
+
+                console.log(
+                    `Team      : ${telemetryId}`
+                );
+
+                console.log(
+                    `Driver    : ${telemetryId}`
+                );
+
+                console.log(
+                    `InfluxDB  : ${telemetryId}`
+                );
+
+                console.log(
+                    "ESP32     : CONNECTED"
+                );
+
+                console.log(
+                    "===================================="
+                );
+
+
+            }
+
+            catch (
+                error
+            ) {
+
+                console.error("");
+
+                console.error(
+                    "✗ MQTT / TELEMETRY ERROR"
+                );
+
+                console.error(
+                    error.message
+                );
+
+                console.error("");
 
             }
 
@@ -2116,461 +1957,356 @@ document
 
     );
 
-
-/* =========================================================
-   TELEMETRY
-========================================================= */
-
-socket.on(
-
-    "telemetry",
-
-    (data) => {
+}
 
 
-        /* ==================================================
-           DEBUG / SYNCHRONIZATION
-        ================================================== */
+// ============================================================
+// SOCKET.IO CONNECTION
+// ============================================================
+
+io.on(
+
+    "connection",
+
+    (socket) => {
 
         console.log(
-            "TEAM TELEMETRY",
-            data.telemetry_id,
-            data.server_timestamp
+            `✓ Dashboard connected: ${socket.id}`
         );
 
 
-        /* ==================================================
-           VEHICLE
-        ================================================== */
-
-        document
-            .getElementById(
-                "vehicle"
-            )
-            .textContent =
-                data.vehicle ??
-                "--";
-
-
-        /* ==================================================
-           THROTTLE
-        ================================================== */
-
-        const throttle =
-            Number(
-                data.throttle
-            );
-
-
-        const safeThrottle =
-            Number.isFinite(
-                throttle
-            )
-                ?
-                Math.max(
-                    0,
-                    Math.min(
-                        100,
-                        throttle
-                    )
-                )
-                :
-                0;
-
-
-        document
-            .getElementById(
-                "throttle"
-            )
-            .textContent =
-                `${valueOrDash(
-                    safeThrottle,
-                    1
-                )} %`;
-
-
-        document
-            .getElementById(
-                "throttleFill"
-            )
-            .style.width =
-                `${safeThrottle}%`;
-
-
-        /* ==================================================
-           SPEED
-        ================================================== */
-
-        document
-            .getElementById(
-                "speed"
-            )
-            .textContent =
-                valueOrDash(
-                    data.speed_kmh,
-                    2
-                );
-
-
-        /* ==================================================
-           FUEL CELL POWER
-        ================================================== */
-
-        document
-            .getElementById(
-                "fcPower"
-            )
-            .textContent =
-                valueOrDash(
-                    data.fc?.power,
-                    2
-                );
-
-
-        /* ==================================================
-           MOTOR POWER
-        ================================================== */
-
-        document
-            .getElementById(
-                "motorPower"
-            )
-            .textContent =
-                valueOrDash(
-                    data.m_power,
-                    2
-                );
-
-
-        /* ==================================================
-           ACCELERATION
-        ================================================== */
-
-        document
-            .getElementById(
-                "accel"
-            )
-            .textContent =
-                valueOrDash(
-                    data.accel,
-                    2
-                );
-
-
-        /* ==================================================
-           DISTANCE
-        ================================================== */
-
-        document
-            .getElementById(
-                "distance"
-            )
-            .textContent =
-                valueOrDash(
-                    data.distance_m,
-                    1
-                );
-
-
-        /* ==================================================
-           DECELERATION
-        ================================================== */
-
-        document
-            .getElementById(
-                "decel"
-            )
-            .textContent =
-                valueOrDash(
-                    data.decel,
-                    2
-                );
-
-
-        /* ==================================================
-           SLOPE
-        ================================================== */
-
-        document
-            .getElementById(
-                "slope"
-            )
-            .textContent =
-                valueOrDash(
-                    data.slope,
-                    2
-                );
-
-
-        /* ==================================================
-           MOTOR INFO
-        ================================================== */
-
-        document
-            .getElementById(
-                "busVoltage"
-            )
-            .textContent =
-                valueOrDash(
-                    data.bus_voltage,
-                    2
-                );
-
-
-        document
-            .getElementById(
-                "motorCurrent"
-            )
-            .textContent =
-                valueOrDash(
-                    data.motor_current,
-                    2
-                );
-
-
-        document
-            .getElementById(
-                "motorRPM"
-            )
-            .textContent =
-                valueOrDash(
-                    data.m_rpm,
-                    0
-                );
-
-
-        document
-            .getElementById(
-                "motorTemp"
-            )
-            .textContent =
-                valueOrDash(
-                    data.ds18b20_temp,
-                    2
-                );
-
-
-        document
-            .getElementById(
-                "motorThrottle"
-            )
-            .textContent =
-                valueOrDash(
-                    data.throttle,
-                    1
-                );
-
-
-        /* ==================================================
-           FUEL CELL INFO
-        ================================================== */
-
-        document
-            .getElementById(
-                "fcVoltage"
-            )
-            .textContent =
-                valueOrDash(
-                    data.fc?.voltage,
-                    2
-                );
-
-
-        document
-            .getElementById(
-                "fcCurrent"
-            )
-            .textContent =
-                valueOrDash(
-                    data.fc?.current,
-                    2
-                );
-
-
-        document
-            .getElementById(
-                "fcPowerInfo"
-            )
-            .textContent =
-                valueOrDash(
-                    data.fc?.power,
-                    2
-                );
-
-
-        document
-            .getElementById(
-                "stackTemp"
-            )
-            .textContent =
-                valueOrDash(
-                    data.fc?.stack_temp,
-                    2
-                );
-
-
-        document
-            .getElementById(
-                "h2Leak"
-            )
-            .textContent =
-                valueOrDash(
-                    data.fc?.h2_leak_volts,
-                    2
-                );
-
-
-        document
-            .getElementById(
-                "envTemp"
-            )
-            .textContent =
-                valueOrDash(
-                    data.fc?.env_temp,
-                    2
-                );
-
-
-        document
-            .getElementById(
-                "batteryVoltage"
-            )
-            .textContent =
-                valueOrDash(
-                    data.fc?.batt_voltage,
-                    2
-                );
-
-
-        document
-            .getElementById(
-                "batteryCurrent"
-            )
-            .textContent =
-                valueOrDash(
-                    data.fc?.batt_current,
-                    2
-                );
-
-
-        document
-            .getElementById(
-                "errorFlag"
-            )
-            .textContent =
-                valueOrDash(
-                    data.fc?.error_flag,
-                    0
-                );
-
-
-        /* ==================================================
-           WARNING
-        ================================================== */
-
-        const error =
-            Number(
-                data.fc?.error_flag
-            );
-
-
-        const warning =
-            document.getElementById(
-                "warning"
-            );
+        // ====================================================
+        // SEND CURRENT ESP32 STATUS
+        // ====================================================
 
+        socket.emit(
+
+            "deviceStatus",
+
+            {
+
+                connected:
+                    getDeviceStatus(),
+
+                lastTelemetryReceived:
+                    lastTelemetryTime,
+
+                timeoutMs:
+                    DEVICE_TIMEOUT_MS,
+
+                ageMs:
+                    lastTelemetryTime !== null
+                        ? Date.now() -
+                          lastTelemetryTime
+                        : null
+
+            }
+
+        );
+
+
+        // ====================================================
+        // SEND EXISTING ROUTE
+        // ====================================================
+
+        socket.emit(
+            "routeHistory",
+            routeHistory
+        );
+
+
+        console.log(
+            `✓ Sent ${
+                routeHistory.length
+            } GPS points to ${socket.id}`
+        );
+
+
+        // ====================================================
+        // SEND LATEST TELEMETRY
+        // ====================================================
 
         if (
-
-            Number.isFinite(error)
-
-            &&
-
-            error !== 0
-
+            lastTelemetry
         ) {
 
-            warning.textContent =
-                "WARNING";
-
-            warning.style.color =
-                "#ff3333";
-
-        }
-
-        else {
-
-            warning.textContent =
-                "SYSTEM NORMAL";
-
-            warning.style.color =
-                "#00ff88";
-
-        }
+            socket.emit(
+                "telemetry",
+                lastTelemetry
+            );
 
 
-        /* ==================================================
-           GPS
-
-           IMPORTANT:
-           GPS is used ONLY for the marker.
-
-           LAT/LONG/ALT are NOT shown.
-        ================================================== */
-
-        if (
-            data.gps
-        ) {
-
-            updateVehiclePosition(
-                data.gps
+            console.log(
+                `✓ Sent latest telemetry ${
+                    lastTelemetry.telemetry_id
+                } to ${socket.id}`
             );
 
         }
+
+
+        // ====================================================
+        // REQUEST ROUTE HISTORY
+        // ====================================================
+
+        socket.on(
+
+            "requestRouteHistory",
+
+            () => {
+
+                socket.emit(
+                    "routeHistory",
+                    routeHistory
+                );
+
+            }
+
+        );
+
+
+        // ====================================================
+        // DISCONNECT
+        // ====================================================
+
+        socket.on(
+
+            "disconnect",
+
+            (reason) => {
+
+                console.log(
+                    `✗ Dashboard disconnected: ${
+                        socket.id
+                    } (${reason})`
+                );
+
+            }
+
+        );
 
     }
 
 );
 
 
-/* =========================================================
-   MAP RESIZE
-========================================================= */
+// ============================================================
+// GRACEFUL SHUTDOWN
+// ============================================================
 
-function resizeMap() {
+let shuttingDown = false;
 
-    setTimeout(
 
-        () => {
+async function shutdown() {
 
-            map.invalidateSize(
-                true
+    if (
+        shuttingDown
+    ) {
+
+        return;
+
+    }
+
+
+    shuttingDown =
+        true;
+
+
+    console.log("");
+
+    console.log(
+        "================================================"
+    );
+
+    console.log(
+        "Shutting down telemetry server..."
+    );
+
+    console.log(
+        "================================================"
+    );
+
+
+    // ========================================================
+    // STOP DEVICE TIMER
+    // ========================================================
+
+    clearInterval(
+        deviceStatusTimer
+    );
+
+
+    // ========================================================
+    // STOP HTTP SERVER
+    // ========================================================
+
+    try {
+
+        await new Promise(
+            (resolve) => {
+
+                server.close(
+                    () => {
+
+                        console.log(
+                            "✓ HTTP server closed"
+                        );
+
+                        resolve();
+
+                    }
+                );
+
+            }
+        );
+
+    }
+
+    catch (
+        error
+    ) {
+
+        console.error(
+            "HTTP shutdown error:",
+            error.message
+        );
+
+    }
+
+
+    // ========================================================
+    // MQTT
+    // ========================================================
+
+    try {
+
+        if (
+            mqttClient
+        ) {
+
+            await new Promise(
+                (resolve) => {
+
+                    if (
+                        !mqttClient.connected
+                    ) {
+
+                        resolve();
+
+                        return;
+
+                    }
+
+
+                    mqttClient.end(
+
+                        false,
+
+                        {},
+
+                        () => {
+
+                            console.log(
+                                "✓ MQTT connection closed"
+                            );
+
+                            resolve();
+
+                        }
+
+                    );
+
+                }
             );
 
-        },
+        }
 
-        150
+    }
 
+    catch (
+        error
+    ) {
+
+        console.error(
+            "MQTT shutdown error:",
+            error.message
+        );
+
+    }
+
+
+    // ========================================================
+    // INFLUXDB
+    // ========================================================
+
+    try {
+
+        if (
+            writeApi
+        ) {
+
+            await writeApi.close();
+
+            console.log(
+                "✓ InfluxDB data flushed and connection closed"
+            );
+
+        }
+
+    }
+
+    catch (
+        error
+    ) {
+
+        console.error(
+            "InfluxDB shutdown error:",
+            error.message
+        );
+
+    }
+
+
+    console.log(
+        "✓ Telemetry server shutdown complete"
+    );
+
+
+    process.exit(
+        0
     );
 
 }
 
 
-window.addEventListener(
-    "resize",
-    resizeMap
+// ============================================================
+// PROCESS SIGNALS
+// ============================================================
+
+process.on(
+    "SIGINT",
+    shutdown
+);
+
+process.on(
+    "SIGTERM",
+    shutdown
 );
 
 
-window.addEventListener(
+// ============================================================
+// UNCAUGHT EXCEPTION
+// ============================================================
 
-    "orientationchange",
+process.on(
 
-    () => {
+    "uncaughtException",
 
-        setTimeout(
-            resizeMap,
-            400
+    (error) => {
+
+        console.error(
+            "✗ Uncaught Exception:",
+            error
         );
 
     }
@@ -2578,14 +2314,21 @@ window.addEventListener(
 );
 
 
-setTimeout(
-    resizeMap,
-    500
+// ============================================================
+// UNHANDLED REJECTION
+// ============================================================
+
+process.on(
+
+    "unhandledRejection",
+
+    (error) => {
+
+        console.error(
+            "✗ Unhandled Promise Rejection:",
+            error
+        );
+
+    }
+
 );
-
-</script>
-
-
-</body>
-
-</html>
