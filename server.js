@@ -939,6 +939,27 @@ mqttClient.on(
 
 
             // ==================================================
+            // ENSURE OBJECT
+            // ==================================================
+
+            if (
+                typeof data !== "object" ||
+                data === null ||
+                Array.isArray(data)
+            ) {
+
+                invalidTelemetryPackets++;
+
+                console.error(
+                    "✗ MQTT payload is not a JSON object"
+                );
+
+                return;
+
+            }
+
+
+            // ==================================================
             // GENERATE TELEMETRY ID
             // ==================================================
 
@@ -1074,10 +1095,6 @@ mqttClient.on(
 
             // ==================================================
             // GPS
-            // ==================================================
-            //
-            // IMPORTANT:
-            // GPS route is independent of InfluxDB.
             // ==================================================
 
             if (
@@ -1307,20 +1324,17 @@ mqttClient.on(
                         telemetry.fc.batt_current
                     );
 
-                    // NEW
                     addFloatField(
                         point,
                         "fc_batt_power",
                         telemetry.fc.batt_power
                     );
 
-                    // NEW
                     addFloatField(
                         point,
                         "fc_batt_energy",
                         telemetry.fc.batt_energy
                     );
-
 
                     addIntegerField(
                         point,
