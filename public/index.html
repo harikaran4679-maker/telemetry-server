@@ -4,28 +4,24 @@
 <head>
     <meta charset="UTF-8">
 
-    <meta
-        name="viewport"
-        content="width=device-width, initial-scale=1.0"
-    >
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
 
     <title>Team ReNew Telemetry</title>
 
     <!-- =====================================================
          LEAFLET
     ====================================================== -->
-    <link
-        rel="stylesheet"
-        href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-    >
 
-    <script
-        src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js">
-    </script>
+    <link rel="stylesheet"
+          href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
     <!-- =====================================================
          SOCKET.IO
     ====================================================== -->
+
     <script src="/socket.io/socket.io.js"></script>
 
     <style>
@@ -57,11 +53,8 @@
             overflow: hidden;
         }
 
-
         /* =========================================================
            MAIN DASHBOARD
-           LEFT  = TELEMETRY
-           RIGHT = MAP
         ========================================================= */
 
         .dashboard {
@@ -86,7 +79,6 @@
             overflow: hidden;
         }
 
-
         /* =========================================================
            COMMON BOX
         ========================================================= */
@@ -101,13 +93,13 @@
         .map-panel,
         .map-header,
         .slope-panel {
+
             background: #080808;
 
             border:
                 1px solid
                 #292929;
         }
-
 
         /* =========================================================
            HEADER
@@ -129,7 +121,6 @@
             gap: 5px;
         }
 
-
         /* =========================================================
            LOGO
         ========================================================= */
@@ -148,12 +139,12 @@
             object-fit: contain;
         }
 
-
         /* =========================================================
            TITLE
         ========================================================= */
 
         .title-box {
+
             display: flex;
 
             align-items: center;
@@ -180,12 +171,12 @@
             color: #00aaff;
         }
 
-
         /* =========================================================
            STATUS
         ========================================================= */
 
         .status-box {
+
             display: flex;
 
             align-items: center;
@@ -201,6 +192,7 @@
         }
 
         .status-dot {
+
             width: 11px;
             height: 11px;
 
@@ -214,6 +206,7 @@
         }
 
         .status-off {
+
             background: #ff2222;
 
             box-shadow:
@@ -221,12 +214,12 @@
                 #ff2222;
         }
 
-
         /* =========================================================
            THROTTLE
         ========================================================= */
 
         .throttle-box {
+
             grid-column: 1;
             grid-row: 2;
 
@@ -248,6 +241,7 @@
         }
 
         .throttle-label {
+
             color: #888;
 
             font-weight: bold;
@@ -256,6 +250,7 @@
         }
 
         .throttle-track {
+
             height: 18px;
 
             background: #1d1d1d;
@@ -268,6 +263,7 @@
         }
 
         .throttle-fill {
+
             height: 100%;
 
             width: 0%;
@@ -284,17 +280,18 @@
         }
 
         .throttle-value {
+
             text-align: right;
 
             font-weight: bold;
         }
-
 
         /* =========================================================
            MAIN METRICS
         ========================================================= */
 
         .metrics {
+
             grid-column: 1;
             grid-row: 3;
 
@@ -309,6 +306,7 @@
         }
 
         .card {
+
             border-top:
                 3px solid
                 #00aaff;
@@ -318,10 +316,12 @@
             flex-direction: column;
 
             align-items: center;
+
             justify-content: center;
         }
 
         .card-label {
+
             color: #888;
 
             font-size: 14px;
@@ -336,6 +336,7 @@
         }
 
         .card-value {
+
             font-size: 44px;
 
             font-weight: 900;
@@ -353,6 +354,7 @@
         }
 
         .unit {
+
             color: #777;
 
             font-size: 12px;
@@ -360,12 +362,12 @@
             margin-top: 4px;
         }
 
-
         /* =========================================================
            SMALL METRICS
         ========================================================= */
 
         .small-metrics {
+
             grid-column: 1;
             grid-row: 4;
 
@@ -378,23 +380,27 @@
         }
 
         .small-card {
+
             height: 52px;
 
             display: flex;
 
             align-items: center;
+
             justify-content: center;
 
             gap: 7px;
         }
 
         .small-label {
+
             color: #777;
 
             font-size: 12px;
         }
 
         .small-value {
+
             color: white;
 
             font-size: 17px;
@@ -402,12 +408,12 @@
             font-weight: bold;
         }
 
-
         /* =========================================================
            INFORMATION
         ========================================================= */
 
         .information {
+
             grid-column: 1;
             grid-row: 5;
 
@@ -422,6 +428,7 @@
         }
 
         .info-card {
+
             min-width: 0;
             min-height: 0;
 
@@ -429,6 +436,7 @@
         }
 
         .info-title {
+
             height: 42px;
 
             display: flex;
@@ -452,14 +460,17 @@
         }
 
         .info-content {
+
             padding:
                 4px 12px;
         }
 
         .row {
+
             display: flex;
 
             justify-content: space-between;
+
             align-items: center;
 
             padding:
@@ -480,12 +491,12 @@
             font-weight: bold;
         }
 
-
         /* =========================================================
            WARNING
         ========================================================= */
 
         .warning {
+
             height:
                 calc(
                     100% - 42px
@@ -505,13 +516,14 @@
             text-align: center;
         }
 
-
         /* =========================================================
            RIGHT MAP PANEL
         ========================================================= */
 
         .map-panel {
+
             grid-column: 2;
+
             grid-row: 1 / 6;
 
             width: 100%;
@@ -530,12 +542,12 @@
             overflow: hidden;
         }
 
-
         /* =========================================================
            MAP HEADER
         ========================================================= */
 
         .map-header {
+
             grid-row: 1;
 
             height: 48px;
@@ -555,6 +567,7 @@
         }
 
         .map-title {
+
             color: #00aaff;
 
             font-size: 16px;
@@ -564,12 +577,12 @@
             letter-spacing: 2px;
         }
 
-
         /* =========================================================
            CENTER BUTTON
         ========================================================= */
 
         .clear-button {
+
             background: #050505;
 
             color: #00aaff;
@@ -589,17 +602,18 @@
         }
 
         .clear-button:hover {
+
             background: #00aaff;
 
             color: #000;
         }
-
 
         /* =========================================================
            MAP AREA
         ========================================================= */
 
         .map-container {
+
             grid-row: 2;
 
             position: relative;
@@ -613,6 +627,7 @@
         }
 
         #teamMap {
+
             position: absolute;
 
             top: 0;
@@ -622,12 +637,12 @@
             height: 100%;
         }
 
-
         /* =========================================================
            SLOPE PANEL
         ========================================================= */
 
         .slope-panel {
+
             grid-row: 3;
 
             height: 58px;
@@ -635,6 +650,7 @@
             display: flex;
 
             align-items: center;
+
             justify-content: center;
 
             gap: 12px;
@@ -647,6 +663,7 @@
         }
 
         .slope-label {
+
             color: #777;
 
             font-size: 13px;
@@ -657,6 +674,7 @@
         }
 
         .slope-value {
+
             color: #00aaff;
 
             font-size: 30px;
@@ -665,13 +683,13 @@
         }
 
         .slope-unit {
+
             color: #888;
 
             font-size: 11px;
 
             font-weight: bold;
         }
-
 
         /* =========================================================
            LEAFLET
@@ -681,12 +699,8 @@
             background: #111;
         }
 
-
-        /* =========================================================
-           LEAFLET ZOOM
-        ========================================================= */
-
         .leaflet-control-zoom a {
+
             background:
                 #111 !important;
 
@@ -697,12 +711,8 @@
                 #333 !important;
         }
 
-
-        /* =========================================================
-           LEAFLET ATTRIBUTION
-        ========================================================= */
-
         .leaflet-control-attribution {
+
             background:
                 rgba(
                     0,
@@ -716,24 +726,24 @@
         }
 
         .leaflet-control-attribution a {
+
             color:
                 #00aaff !important;
         }
 
-
         /* =========================================================
            VEHICLE MARKER
-           SMALL BLUE TRIANGLE
-           NO ROUTE
         ========================================================= */
 
         .vehicle-marker-wrapper {
+
             background: transparent;
 
             border: none;
         }
 
         .vehicle-marker {
+
             width: 0;
             height: 0;
 
@@ -761,7 +771,6 @@
                 );
         }
 
-
         /* =========================================================
            MEDIUM SCREEN
         ========================================================= */
@@ -772,22 +781,24 @@
         (min-width: 901px) {
 
             .dashboard {
+
                 grid-template-columns:
                     minmax(0, 64%)
                     minmax(380px, 36%);
             }
 
             .title-box {
+
                 font-size: 32px;
 
                 letter-spacing: 4px;
             }
 
             .card-value {
+
                 font-size: 38px;
             }
         }
-
 
         /* =========================================================
            MOBILE
@@ -801,6 +812,7 @@
             }
 
             .dashboard {
+
                 width: 100%;
 
                 height: auto;
@@ -825,26 +837,31 @@
             }
 
             .header {
+
                 grid-column: 1;
                 grid-row: 1;
             }
 
             .throttle-box {
+
                 grid-column: 1;
                 grid-row: 2;
             }
 
             .metrics {
+
                 grid-column: 1;
                 grid-row: 3;
             }
 
             .small-metrics {
+
                 grid-column: 1;
                 grid-row: 4;
             }
 
             .information {
+
                 grid-column: 1;
                 grid-row: 5;
 
@@ -852,6 +869,7 @@
             }
 
             .map-panel {
+
                 grid-column: 1;
                 grid-row: 6;
 
@@ -861,12 +879,12 @@
             }
 
             .title-box {
+
                 font-size: 26px;
 
                 letter-spacing: 3px;
             }
         }
-
 
         /* =========================================================
            SMALL MOBILE
@@ -876,6 +894,7 @@
         (max-width: 600px) {
 
             .header {
+
                 grid-template-columns:
                     80px
                     1fr
@@ -883,37 +902,45 @@
             }
 
             .title-box {
+
                 font-size: 20px;
 
                 letter-spacing: 2px;
             }
 
             .status-box {
+
                 font-size: 9px;
             }
 
             .metrics {
+
                 grid-template-columns:
                     repeat(3, 1fr);
             }
 
             .card-label {
+
                 font-size: 8px;
             }
 
             .card-value {
+
                 font-size: 26px;
             }
 
             .information {
+
                 grid-template-columns: 1fr;
             }
 
             .info-card {
+
                 min-height: 300px;
             }
 
             .map-panel {
+
                 height: 450px;
 
                 min-height: 450px;
@@ -924,11 +951,9 @@
 
 </head>
 
-
 <body>
 
 <div class="dashboard">
-
 
     <!-- =====================================================
          HEADER
@@ -945,7 +970,6 @@
 
         </div>
 
-
         <div class="title-box">
 
             <span class="title-white">
@@ -958,25 +982,23 @@
 
         </div>
 
-
         <div
             class="status-box"
             id="statusBox"
         >
 
             <span
-                class="status-dot"
+                class="status-dot status-off"
                 id="statusDot"
             ></span>
 
             <span id="statusText">
-                CONNECTED
+                DISCONNECTED
             </span>
 
         </div>
 
     </div>
-
 
 
     <!-- =====================================================
@@ -1008,13 +1030,11 @@
     </div>
 
 
-
     <!-- =====================================================
          MAIN METRICS
     ====================================================== -->
 
     <div class="metrics">
-
 
         <!-- FUEL CELL POWER -->
 
@@ -1084,13 +1104,11 @@
     </div>
 
 
-
     <!-- =====================================================
          SMALL METRICS
     ====================================================== -->
 
     <div class="small-metrics">
-
 
         <!-- ACCELERATION -->
 
@@ -1160,17 +1178,13 @@
     </div>
 
 
-
     <!-- =====================================================
          INFORMATION
     ====================================================== -->
 
     <div class="information">
 
-
-        <!-- =================================================
-             MOTOR INFO
-        ================================================== -->
+        <!-- MOTOR INFO -->
 
         <div class="info-card">
 
@@ -1179,7 +1193,6 @@
             </div>
 
             <div class="info-content">
-
 
                 <div class="row">
 
@@ -1270,16 +1283,12 @@
 
                 </div>
 
-
             </div>
 
         </div>
 
 
-
-        <!-- =================================================
-             WARNING
-        ================================================== -->
+        <!-- WARNING -->
 
         <div class="info-card">
 
@@ -1291,16 +1300,13 @@
                 class="warning"
                 id="warning"
             >
-                SYSTEM NORMAL
+                NO TELEMETRY
             </div>
 
         </div>
 
 
-
-        <!-- =================================================
-             FUEL CELL INFO
-        ================================================== -->
+        <!-- FUEL CELL INFO -->
 
         <div class="info-card">
 
@@ -1309,7 +1315,6 @@
             </div>
 
             <div class="info-content">
-
 
                 <div class="row">
 
@@ -1451,13 +1456,11 @@
 
                 </div>
 
-
             </div>
 
         </div>
 
     </div>
-
 
 
     <!-- =====================================================
@@ -1466,10 +1469,7 @@
 
     <div class="map-panel">
 
-
-        <!-- =================================================
-             MAP HEADER
-        ================================================== -->
+        <!-- MAP HEADER -->
 
         <div class="map-header">
 
@@ -1487,9 +1487,7 @@
         </div>
 
 
-        <!-- =================================================
-             MAP
-        ================================================== -->
+        <!-- MAP -->
 
         <div class="map-container">
 
@@ -1498,9 +1496,7 @@
         </div>
 
 
-        <!-- =================================================
-             SLOPE
-        ================================================== -->
+        <!-- SLOPE -->
 
         <div class="slope-panel">
 
@@ -1526,7 +1522,6 @@
 </div>
 
 
-
 <script>
 
     /* =========================================================
@@ -1536,15 +1531,11 @@
     const socket = io();
 
 
-
     /* =========================================================
        HELPER
     ========================================================= */
 
-    function valueOrDash(
-        value,
-        digits = 2
-    ) {
+    function valueOrDash(value, digits = 2) {
 
         const n = Number(value);
 
@@ -1556,25 +1547,38 @@
     }
 
 
-
     /* =========================================================
-       CONNECTION STATUS
+       CONNECTION / TELEMETRY STATUS
     ========================================================= */
 
     const statusText =
-        document.getElementById(
-            "statusText"
-        );
+        document.getElementById("statusText");
 
     const statusDot =
-        document.getElementById(
-            "statusDot"
-        );
+        document.getElementById("statusDot");
 
 
-    socket.on(
-        "connect",
-        () => {
+    /*
+     * IMPORTANT:
+     *
+     * Socket.IO connection is NOT telemetry connection.
+     *
+     * We only declare CONNECTED after receiving
+     * an actual telemetry packet.
+     */
+
+    const TELEMETRY_TIMEOUT = 3000;
+
+    let lastTelemetryTime = 0;
+
+
+    /* =========================================================
+       STATUS FUNCTION
+    ========================================================= */
+
+    function setDashboardStatus(connected) {
+
+        if (connected) {
 
             statusText.textContent =
                 "CONNECTED";
@@ -1584,12 +1588,7 @@
             );
 
         }
-    );
-
-
-    socket.on(
-        "disconnect",
-        () => {
+        else {
 
             statusText.textContent =
                 "DISCONNECTED";
@@ -1597,10 +1596,106 @@
             statusDot.classList.add(
                 "status-off"
             );
+        }
+    }
+
+
+    /* =========================================================
+       INITIAL STATUS
+    ========================================================= */
+
+    /*
+     * Page starts as DISCONNECTED.
+     *
+     * Even if Socket.IO connects,
+     * we stay DISCONNECTED until telemetry arrives.
+     */
+
+    setDashboardStatus(false);
+
+
+    /* =========================================================
+       SOCKET.IO CONNECTED
+    ========================================================= */
+
+    socket.on(
+        "connect",
+        () => {
+
+            console.log(
+                "Socket.IO connected - waiting for telemetry..."
+            );
+
+            /*
+             * DO NOT set CONNECTED here.
+             *
+             * Telemetry must arrive first.
+             */
 
         }
     );
 
+
+    /* =========================================================
+       SOCKET.IO DISCONNECTED
+    ========================================================= */
+
+    socket.on(
+        "disconnect",
+        () => {
+
+            console.log(
+                "Socket.IO disconnected"
+            );
+
+            setDashboardStatus(false);
+        }
+    );
+
+
+    /* =========================================================
+       TELEMETRY WATCHDOG
+    ========================================================= */
+
+    setInterval(
+        () => {
+
+            /*
+             * If telemetry has never arrived
+             */
+
+            if (lastTelemetryTime === 0) {
+
+                setDashboardStatus(false);
+
+                return;
+            }
+
+
+            /*
+             * Calculate time since last telemetry
+             */
+
+            const elapsed =
+                Date.now() -
+                lastTelemetryTime;
+
+
+            /*
+             * No telemetry for more than 3 seconds
+             */
+
+            if (
+                elapsed >
+                TELEMETRY_TIMEOUT
+            ) {
+
+                setDashboardStatus(false);
+            }
+
+        },
+        1000
+    );
 
 
     /* =========================================================
@@ -1626,7 +1721,6 @@
         );
 
 
-
     /* =========================================================
        OPEN STREET MAP
     ========================================================= */
@@ -1641,7 +1735,6 @@
                 "© OpenStreetMap contributors"
         }
     ).addTo(map);
-
 
 
     /* =========================================================
@@ -1681,7 +1774,6 @@
     let hasGPS = false;
 
 
-
     /* =========================================================
        UPDATE VEHICLE POSITION
     ========================================================= */
@@ -1712,6 +1804,12 @@
             lon < -180 ||
             lon > 180
         ) {
+
+            console.warn(
+                "Invalid GPS:",
+                point
+            );
+
             return;
         }
 
@@ -1745,7 +1843,6 @@
                 ).addTo(map);
 
         }
-
         else {
 
             vehicleMarker.setLatLng(
@@ -1754,7 +1851,6 @@
                     lon
                 ]
             );
-
         }
 
 
@@ -1774,24 +1870,7 @@
 
             hasGPS = true;
         }
-
     }
-
-
-
-    /* =========================================================
-       IMPORTANT
-
-       NO ROUTE HISTORY
-       NO ROUTE LINE
-       NO BLUE TRACK
-
-       We intentionally do NOT listen to:
-
-           routeHistory
-           routePoint
-    ========================================================= */
-
 
 
     /* =========================================================
@@ -1812,12 +1891,10 @@
                         currentGPS,
                         17
                     );
-
                 }
 
             }
         );
-
 
 
     /* =========================================================
@@ -1828,17 +1905,25 @@
         "telemetry",
         (data) => {
 
-
-            /* =================================================
-               DEBUG
-            ================================================= */
-
             console.log(
-                "TEAM TELEMETRY",
-                data.telemetry_id,
-                data.server_timestamp
+                "TEAM TELEMETRY:",
+                data
             );
 
+
+            /* =================================================
+               TELEMETRY RECEIVED
+            ================================================= */
+
+            /*
+             * THIS is the only place where the dashboard
+             * becomes CONNECTED.
+             */
+
+            lastTelemetryTime =
+                Date.now();
+
+            setDashboardStatus(true);
 
 
             /* =================================================
@@ -1850,9 +1935,7 @@
                     "vehicle"
                 )
                 .textContent =
-                    data.vehicle ??
-                    "--";
-
+                    data.vehicle ?? "--";
 
 
             /* =================================================
@@ -1863,7 +1946,6 @@
                 Number(
                     data.throttle
                 );
-
 
             const safeThrottle =
                 Number.isFinite(throttle)
@@ -1898,7 +1980,6 @@
                     `${safeThrottle}%`;
 
 
-
             /* =================================================
                SPEED
             ================================================= */
@@ -1912,7 +1993,6 @@
                         data.speed_kmh,
                         2
                     );
-
 
 
             /* =================================================
@@ -1930,7 +2010,6 @@
                     );
 
 
-
             /* =================================================
                MOTOR POWER
             ================================================= */
@@ -1944,7 +2023,6 @@
                         data.m_power,
                         2
                     );
-
 
 
             /* =================================================
@@ -1962,7 +2040,6 @@
                     );
 
 
-
             /* =================================================
                DISTANCE
             ================================================= */
@@ -1976,7 +2053,6 @@
                         data.distance_m,
                         1
                     );
-
 
 
             /* =================================================
@@ -1994,7 +2070,6 @@
                     );
 
 
-
             /* =================================================
                SLOPE
             ================================================= */
@@ -2008,7 +2083,6 @@
                         data.slope,
                         2
                     );
-
 
 
             /* =================================================
@@ -2068,7 +2142,6 @@
                         data.throttle,
                         1
                     );
-
 
 
             /* =================================================
@@ -2174,7 +2247,6 @@
                     );
 
 
-
             /* =================================================
                WARNING
             ================================================= */
@@ -2183,7 +2255,6 @@
                 Number(
                     data.fc?.error_flag
                 );
-
 
             const warning =
                 document.getElementById(
@@ -2203,7 +2274,6 @@
                     "#ff3333";
 
             }
-
             else {
 
                 warning.textContent =
@@ -2211,17 +2281,12 @@
 
                 warning.style.color =
                     "#00ff88";
-
             }
-
 
 
             /* =================================================
                GPS
-
-               GPS is used ONLY for the marker.
-
-               LAT/LONG/ALTITUDE are NOT displayed.
+               GPS IS USED ONLY FOR MARKER
             ================================================= */
 
             if (data.gps) {
@@ -2229,12 +2294,10 @@
                 updateVehiclePosition(
                     data.gps
                 );
-
             }
 
         }
     );
-
 
 
     /* =========================================================
@@ -2251,7 +2314,6 @@
             },
             150
         );
-
     }
 
 
@@ -2282,5 +2344,4 @@
 </script>
 
 </body>
-
 </html>

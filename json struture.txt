@@ -1,0 +1,42 @@
+{
+    "vehicle": "Team ReNew",
+
+    "throttle": 35,
+
+    "speed_kmh": 28.5,
+
+    "m_power": 245.6,
+
+    "accel": 0.42,
+
+    "distance_m": 1250.5,
+
+    "decel": 0.00,
+
+    "slope": 1.25,
+
+    "bus_voltage": 48.2,
+
+    "motor_current": 5.4,
+
+    "m_rpm": 1850,
+
+    "ds18b20_temp": 41.5,
+
+    "gps": {
+        "lat": 11.0785,
+        "lon": 76.9855
+    },
+
+    "fc": {
+        "voltage": 48.2,
+        "current": 5.8,
+        "power": 279.6,
+        "stack_temp": 41.2,
+        "h2_leak_volts": 0.12,
+        "env_temp": 32.5,
+        "batt_voltage": 48.0,
+        "batt_current": 1.2,
+        "error_flag": 0
+    }
+}
