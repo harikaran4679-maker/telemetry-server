@@ -24,18 +24,6 @@
 //   ├──→ Driver Dashboard
 //   └──→ InfluxDB
 //
-// IMPORTANT
-//
-// The same telemetry object contains:
-//
-// telemetry_id
-// server_timestamp
-// sensor values
-//
-// Team and Driver receive the SAME object.
-// InfluxDB receives the SAME telemetry_id and
-// server_timestamp.
-//
 // ============================================================
 
 require("dotenv").config();
@@ -58,96 +46,54 @@ const {
 
 const app = express();
 
-app.set(
-    "trust proxy",
-    1
-);
+app.set("trust proxy", 1);
 
-app.use(
-    express.json()
-);
+app.use(express.json());
 
 
 // ============================================================
 // HTTP SERVER
 // ============================================================
 
-const server =
-    http.createServer(app);
+const server = http.createServer(app);
 
 
 // ============================================================
 // SOCKET.IO
 // ============================================================
 
-const io =
-    new Server(
-        server,
-        {
-            cors: {
-                origin: "*",
-                methods: [
-                    "GET",
-                    "POST"
-                ]
-            }
-        }
-    );
+const io = new Server(server, {
+    cors: {
+        origin: "*",
+        methods: ["GET", "POST"]
+    }
+});
 
 
 // ============================================================
 // PUBLIC FOLDER
 // ============================================================
 
-const PUBLIC_DIR =
-    path.join(
-        __dirname,
-        "public"
-    );
+const PUBLIC_DIR = path.join(
+    __dirname,
+    "public"
+);
 
 app.use(
-    express.static(
-        PUBLIC_DIR
-    )
+    express.static(PUBLIC_DIR)
 );
 
 
 // ============================================================
 // PORT
 // ============================================================
-//
-// IMPORTANT FOR RENDER:
-//
-// Render provides PORT automatically.
-//
-// The server MUST listen on:
-// 0.0.0.0
-//
-// ============================================================
 
 const PORT =
-    Number(
-        process.env.PORT
-    ) || 10000;
+    Number(process.env.PORT) || 10000;
 
 
 // ============================================================
 // PUBLIC URL
-// ============================================================
-//
-// Render automatically provides:
-// RENDER_EXTERNAL_URL
-//
-// Example:
-//
-// https://team-renew-telemetry.onrender.com
-//
-// For local development:
-//
-// http://localhost:4000
-//
-// You can also manually set PUBLIC_URL.
-//
 // ============================================================
 
 const PUBLIC_URL =
@@ -222,17 +168,14 @@ console.log("");
 // ============================================================
 
 const requiredVariables = [
-
     "INFLUX_URL",
     "INFLUX_TOKEN",
     "INFLUX_ORG",
     "INFLUX_BUCKET",
-
     "MQTT_HOST",
     "MQTT_USERNAME",
     "MQTT_PASSWORD",
     "MQTT_TOPIC"
-
 ];
 
 
@@ -242,25 +185,17 @@ const requiredVariables = [
 
 let configurationOK = true;
 
-for (
-    const variable
-    of requiredVariables
-) {
+for (const variable of requiredVariables) {
 
-    if (
-        !process.env[variable]
-    ) {
+    if (!process.env[variable]) {
 
-        configurationOK =
-            false;
+        configurationOK = false;
 
         console.error(
             `✗ ${variable} is missing`
         );
 
-    }
-
-    else {
+    } else {
 
         console.log(
             `✓ ${variable} configured`
@@ -277,9 +212,7 @@ console.log("");
 // CONFIGURATION RESULT
 // ============================================================
 
-if (
-    !configurationOK
-) {
+if (!configurationOK) {
 
     console.error(
         "⚠ Some environment variables are missing."
@@ -289,9 +222,7 @@ if (
         "The server may not connect correctly."
     );
 
-}
-
-else {
+} else {
 
     console.log(
         "✓ All required environment variables configured."
@@ -313,21 +244,16 @@ if (
     process.env.INFLUX_BUCKET
 ) {
 
-    influxDB =
-        new InfluxDB({
+    influxDB = new InfluxDB({
 
-            url:
-                process.env.INFLUX_URL,
+        url:
+            process.env.INFLUX_URL,
 
-            token:
-                process.env.INFLUX_TOKEN
+        token:
+            process.env.INFLUX_TOKEN
 
-        });
+    });
 
-
-    // ========================================================
-    // INFLUX WRITE API
-    // ========================================================
 
     writeApi =
         influxDB.getWriteApi(
@@ -339,19 +265,12 @@ if (
             "ms",
 
             {
-
                 batchSize: 10,
-
                 flushInterval: 1000
-
             }
 
         );
 
-
-    // ========================================================
-    // DEFAULT TAGS
-    // ========================================================
 
     writeApi.useDefaultTags({
 
@@ -365,9 +284,7 @@ if (
         "✓ InfluxDB initialized"
     );
 
-}
-
-else {
+} else {
 
     console.error(
         "✗ InfluxDB not initialized because configuration is incomplete."
@@ -427,9 +344,7 @@ if (
             mqttOptions
         );
 
-}
-
-else {
+} else {
 
     console.error(
         "✗ MQTT client not started because configuration is incomplete."
@@ -442,24 +357,18 @@ else {
 // SAFE NUMBER
 // ============================================================
 
-function numberOrNull(
-    value
-) {
+function numberOrNull(value) {
 
     const number =
         Number(value);
 
-
     if (
-        Number.isFinite(
-            number
-        )
+        Number.isFinite(number)
     ) {
 
         return number;
 
     }
-
 
     return null;
 
@@ -477,10 +386,7 @@ function addFloatField(
 ) {
 
     const number =
-        numberOrNull(
-            value
-        );
-
+        numberOrNull(value);
 
     if (
         number !== null
@@ -507,10 +413,7 @@ function addIntegerField(
 ) {
 
     const number =
-        numberOrNull(
-            value
-        );
-
+        numberOrNull(value);
 
     if (
         number !== null
@@ -518,9 +421,7 @@ function addIntegerField(
 
         point.intField(
             fieldName,
-            Math.trunc(
-                number
-            )
+            Math.trunc(number)
         );
 
     }
@@ -538,10 +439,6 @@ function addRoutePoint(
     alt
 ) {
 
-    // --------------------------------------------------------
-    // Validate
-    // --------------------------------------------------------
-
     if (
         lat === null ||
         lon === null
@@ -551,10 +448,6 @@ function addRoutePoint(
 
     }
 
-
-    // --------------------------------------------------------
-    // Validate coordinate range
-    // --------------------------------------------------------
 
     if (
         lat < -90 ||
@@ -568,10 +461,6 @@ function addRoutePoint(
     }
 
 
-    // --------------------------------------------------------
-    // Ignore zero GPS
-    // --------------------------------------------------------
-
     if (
         lat === 0 ||
         lon === 0
@@ -581,10 +470,6 @@ function addRoutePoint(
 
     }
 
-
-    // --------------------------------------------------------
-    // Create route point
-    // --------------------------------------------------------
 
     const routePoint = {
 
@@ -605,18 +490,10 @@ function addRoutePoint(
     };
 
 
-    // --------------------------------------------------------
-    // Store
-    // --------------------------------------------------------
-
     routeHistory.push(
         routePoint
     );
 
-
-    // --------------------------------------------------------
-    // Limit memory
-    // --------------------------------------------------------
 
     if (
         routeHistory.length >
@@ -627,10 +504,6 @@ function addRoutePoint(
 
     }
 
-
-    // --------------------------------------------------------
-    // Send to Team + Driver
-    // --------------------------------------------------------
 
     io.emit(
         "routePoint",
@@ -763,13 +636,6 @@ app.get(
 // ============================================================
 // SERVER START
 // ============================================================
-//
-// IMPORTANT FOR RENDER:
-//
-// 0.0.0.0
-// + process.env.PORT
-//
-// ============================================================
 
 server.listen(
 
@@ -856,6 +722,14 @@ server.listen(
             "✓ Same server_timestamp → InfluxDB"
         );
 
+        console.log(
+            "✓ Battery power → InfluxDB"
+        );
+
+        console.log(
+            "✓ Battery energy → InfluxDB"
+        );
+
         console.log("");
 
         console.log(
@@ -873,9 +747,7 @@ server.listen(
 // MQTT EVENTS
 // ============================================================
 
-if (
-    mqttClient
-) {
+if (mqttClient) {
 
 
 // ============================================================
@@ -907,9 +779,7 @@ mqttClient.on(
 
             (error) => {
 
-                if (
-                    error
-                ) {
+                if (error) {
 
                     console.error(
                         "✗ MQTT Subscribe Error:"
@@ -1036,9 +906,7 @@ mqttClient.on(
             const rawMessage =
                 message.toString();
 
-
             let data;
-
 
             try {
 
@@ -1049,9 +917,7 @@ mqttClient.on(
 
             }
 
-            catch (
-                jsonError
-            ) {
+            catch (jsonError) {
 
                 invalidTelemetryPackets++;
 
@@ -1073,11 +939,10 @@ mqttClient.on(
 
 
             // ==================================================
-            // GENERATE SERVER TELEMETRY ID
+            // GENERATE TELEMETRY ID
             // ==================================================
 
             telemetrySequence++;
-
 
             const telemetryId =
                 telemetrySequence;
@@ -1093,21 +958,6 @@ mqttClient.on(
 
             // ==================================================
             // CREATE ONE ENRICHED PACKET
-            // ==================================================
-            //
-            // IMPORTANT:
-            //
-            // We create this object ONCE.
-            //
-            // The exact same object is sent to:
-            //
-            // Team
-            // Driver
-            //
-            // The same ID and timestamp are written to:
-            //
-            // InfluxDB
-            //
             // ==================================================
 
             const telemetry = {
@@ -1176,7 +1026,7 @@ mqttClient.on(
             console.log(
                 `Throttle: ${
                     telemetry.throttle
-               } %`
+                } %`
             );
 
             console.log(
@@ -1192,6 +1042,30 @@ mqttClient.on(
             );
 
             console.log(
+                `Battery Voltage: ${
+                    telemetry.fc?.batt_voltage
+                } V`
+            );
+
+            console.log(
+                `Battery Current: ${
+                    telemetry.fc?.batt_current
+                } A`
+            );
+
+            console.log(
+                `Battery Power: ${
+                    telemetry.fc?.batt_power
+                } W`
+            );
+
+            console.log(
+                `Battery Energy: ${
+                    telemetry.fc?.batt_energy
+                } J`
+            );
+
+            console.log(
                 `Slope: ${
                     telemetry.slope
                 } deg`
@@ -1199,11 +1073,44 @@ mqttClient.on(
 
 
             // ==================================================
-            // SEND EXACT SAME PACKET
+            // GPS
             // ==================================================
             //
-            // BOTH dashboards receive this exact object.
-            //
+            // IMPORTANT:
+            // GPS route is independent of InfluxDB.
+            // ==================================================
+
+            if (
+                telemetry.gps !== undefined &&
+                telemetry.gps !== null
+            ) {
+
+                const lat =
+                    numberOrNull(
+                        telemetry.gps.lat
+                    );
+
+                const lon =
+                    numberOrNull(
+                        telemetry.gps.lon
+                    );
+
+                const alt =
+                    numberOrNull(
+                        telemetry.gps.alt
+                    );
+
+                addRoutePoint(
+                    lat,
+                    lon,
+                    alt
+                );
+
+            }
+
+
+            // ==================================================
+            // SEND SAME PACKET TO BOTH DASHBOARDS
             // ==================================================
 
             io.emit(
@@ -1225,9 +1132,7 @@ mqttClient.on(
             // INFLUXDB
             // ==================================================
 
-            if (
-                writeApi
-            ) {
+            if (writeApi) {
 
                 const point =
                     new Point(
@@ -1236,14 +1141,13 @@ mqttClient.on(
 
 
                 // =================================================
-                // SYNCHRONIZATION FIELDS
+                // SYNCHRONIZATION
                 // =================================================
 
                 point.intField(
                     "telemetry_id",
                     telemetryId
                 );
-
 
                 point.intField(
                     "server_timestamp",
@@ -1280,13 +1184,11 @@ mqttClient.on(
                     telemetry.throttle
                 );
 
-
                 addFloatField(
                     point,
                     "accel",
                     telemetry.accel
                 );
-
 
                 addFloatField(
                     point,
@@ -1294,13 +1196,11 @@ mqttClient.on(
                     telemetry.decel
                 );
 
-
                 addFloatField(
                     point,
                     "slope",
                     telemetry.slope
                 );
-
 
                 addFloatField(
                     point,
@@ -1308,13 +1208,11 @@ mqttClient.on(
                     telemetry.ds18b20_temp
                 );
 
-
                 addFloatField(
                     point,
                     "bus_voltage",
                     telemetry.bus_voltage
                 );
-
 
                 addFloatField(
                     point,
@@ -1322,13 +1220,11 @@ mqttClient.on(
                     telemetry.motor_current
                 );
 
-
                 addFloatField(
                     point,
                     "m_rpm",
                     telemetry.m_rpm
                 );
-
 
                 addFloatField(
                     point,
@@ -1336,13 +1232,11 @@ mqttClient.on(
                     telemetry.m_power
                 );
 
-
                 addFloatField(
                     point,
                     "speed_kmh",
                     telemetry.speed_kmh
                 );
-
 
                 addFloatField(
                     point,
@@ -1366,13 +1260,11 @@ mqttClient.on(
                         telemetry.fc.voltage
                     );
 
-
                     addFloatField(
                         point,
                         "fc_current",
                         telemetry.fc.current
                     );
-
 
                     addFloatField(
                         point,
@@ -1380,20 +1272,17 @@ mqttClient.on(
                         telemetry.fc.power
                     );
 
-
                     addFloatField(
                         point,
                         "fc_stack_temp",
                         telemetry.fc.stack_temp
                     );
 
-
                     addFloatField(
                         point,
                         "fc_h2_leak_volts",
                         telemetry.fc.h2_leak_volts
                     );
-
 
                     addFloatField(
                         point,
@@ -1402,17 +1291,34 @@ mqttClient.on(
                     );
 
 
+                    // =================================================
+                    // BATTERY
+                    // =================================================
+
                     addFloatField(
                         point,
                         "fc_batt_voltage",
                         telemetry.fc.batt_voltage
                     );
 
-
                     addFloatField(
                         point,
                         "fc_batt_current",
                         telemetry.fc.batt_current
+                    );
+
+                    // NEW
+                    addFloatField(
+                        point,
+                        "fc_batt_power",
+                        telemetry.fc.batt_power
+                    );
+
+                    // NEW
+                    addFloatField(
+                        point,
+                        "fc_batt_energy",
+                        telemetry.fc.batt_energy
                     );
 
 
@@ -1426,7 +1332,7 @@ mqttClient.on(
 
 
                 // =================================================
-                // GPS
+                // GPS → INFLUXDB
                 // =================================================
 
                 if (
@@ -1439,22 +1345,16 @@ mqttClient.on(
                             telemetry.gps.lat
                         );
 
-
                     const lon =
                         numberOrNull(
                             telemetry.gps.lon
                         );
-
 
                     const alt =
                         numberOrNull(
                             telemetry.gps.alt
                         );
 
-
-                    // ---------------------------------------------
-                    // InfluxDB GPS
-                    // ---------------------------------------------
 
                     if (
                         lat !== null
@@ -1491,17 +1391,6 @@ mqttClient.on(
 
                     }
 
-
-                    // ---------------------------------------------
-                    // Shared route
-                    // ---------------------------------------------
-
-                    addRoutePoint(
-                        lat,
-                        lon,
-                        alt
-                    );
-
                 }
 
 
@@ -1524,7 +1413,7 @@ mqttClient.on(
 
 
                 // =================================================
-                // WRITE
+                // WRITE TO INFLUXDB
                 // =================================================
 
                 writeApi.writePoint(
@@ -1579,9 +1468,7 @@ mqttClient.on(
 
         }
 
-        catch (
-            error
-        ) {
+        catch (error) {
 
             console.error("");
 
@@ -1638,13 +1525,6 @@ io.on(
 
         // ====================================================
         // SEND LATEST TELEMETRY
-        // ====================================================
-        //
-        // This is important.
-        //
-        // If a dashboard connects after telemetry has already
-        // arrived, it immediately receives the latest packet.
-        //
         // ====================================================
 
         if (
@@ -1729,8 +1609,7 @@ async function shutdown() {
     }
 
 
-    shuttingDown =
-        true;
+    shuttingDown = true;
 
 
     console.log("");
@@ -1774,9 +1653,7 @@ async function shutdown() {
 
     }
 
-    catch (
-        error
-    ) {
+    catch (error) {
 
         console.error(
             "HTTP shutdown error:",
@@ -1835,9 +1712,7 @@ async function shutdown() {
 
     }
 
-    catch (
-        error
-    ) {
+    catch (error) {
 
         console.error(
             "MQTT shutdown error:",
@@ -1867,9 +1742,7 @@ async function shutdown() {
 
     }
 
-    catch (
-        error
-    ) {
+    catch (error) {
 
         console.error(
             "InfluxDB shutdown error:",
