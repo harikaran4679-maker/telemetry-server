@@ -457,9 +457,8 @@
             text-align: center;
         }
 
-        .warning-error {
-            font-size: 11px;
-            color: #888;
+        #warningMessage {
+            white-space: pre-line;
         }
 
 
@@ -1255,24 +1254,19 @@
         <div class="info-card warning-card">
 
             <div class="info-title">
-                WARNING / INSTRUCTION
+                WARNING
             </div>
 
             <div
                 class="warning"
                 id="warning"
+                role="status"
             >
 
                 <div id="warningMessage">
                     NO TELEMETRY
                 </div>
 
-                <div
-                    class="warning-error"
-                    id="warningError"
-                >
-                    ERROR FLAG: --
-                </div>
 
             </div>
 
@@ -1680,6 +1674,15 @@
        TELEMETRY
     ========================================================= */
 
+    const fuelCellErrors = new Map([
+        [2, "Fuel cell voltage too low"],
+        [3, "Hydrogen leak"],
+        [4, "Fuel cell current too high"],
+        [5, "Fuel cell temperature too high"],
+        [6, "Fuel cell voltage too low and current too high"],
+        [20, "Manually turned off"]
+    ]);
+
     socket.on(
         "telemetry",
         (data) => {
@@ -1916,64 +1919,30 @@
                     );
 
 
-            /* =================================================
-               WARNING / ERROR FLAG
-            ================================================= */
+            const warnings = [];
+            const errorFlag = Number(data.fc?.error_flag);
 
-            const error =
-                Number(
-                    data.fc?.error_flag
-                );
-
-
-            const warning =
-                document.getElementById(
-                    "warning"
-                );
-
-
-            const warningMessage =
-                document.getElementById(
-                    "warningMessage"
-                );
-
-
-            const warningError =
-                document.getElementById(
-                    "warningError"
-                );
-
-
-            if (
-                Number.isFinite(error) &&
-                error !== 0
-            ) {
-
-                warningMessage.textContent =
-                    "WARNING";
-
-                warning.style.color =
-                    "#ff3333";
-
+            if (Number.isFinite(errorFlag) && errorFlag !== 0) {
+                warnings.push(fuelCellErrors.get(errorFlag) ?? "Unknown fuel cell error");
             }
 
-            else {
-
-                warningMessage.textContent =
-                    "SYSTEM NORMAL";
-
-                warning.style.color =
-                    "#00ff88";
+            if (Number(data.ds18b20_temp) > 100) {
+                warnings.push("Motor temperature above 100 °C");
             }
 
+            if (Number(data.fc?.stack_temp) > 40) {
+                warnings.push("Fuel cell stack temperature above 40 °C");
+            }
 
-            warningError.textContent =
-                `ERROR FLAG: ${
-                    Number.isFinite(error)
-                        ? error
-                        : "--"
-                }`;
+            const warning = document.getElementById("warning");
+            const warningMessage = document.getElementById("warningMessage");
+            const message = warnings.length ? warnings.join("\n") : "SYSTEM NORMAL";
 
+            if (warningMessage.textContent !== message) {
+                warningMessage.textContent = message;
+            }
+
+            warning.style.color = warnings.length ? "#ff3333" : "#00ff88";
 
             /* =================================================
                GPS
