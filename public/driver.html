@@ -372,10 +372,9 @@ body {
 
 /* =========================================================
    RIGHT SIDE
-   MAP + SMALL SLOPE AT BOTTOM
 ========================================================= */
 
-.slope-panel {
+.map-panel {
 
     grid-column: 3;
 
@@ -402,7 +401,7 @@ body {
 
     width: 100%;
 
-    height: 94%;
+    height: 100%;
 
     min-height: 0;
 
@@ -499,256 +498,12 @@ body {
 
 
 /* =========================================================
-   SMALL SLOPE BAR - BOTTOM
-========================================================= */
-
-.slope-section {
-
-    width: 100%;
-
-    height: 6%;
-
-    min-height: 30px;
-
-    display: flex;
-
-    flex-direction: row;
-
-    align-items: center;
-
-    justify-content: center;
-
-    gap: 8px;
-
-    border-top:
-        1px solid
-        #292929;
-
-    border-bottom: none;
-
-    background: #080808;
-
-    order: 2;
-
-}
-
-
-.section-label {
-
-    color: #777;
-
-    font-size:
-        clamp(
-            7px,
-            0.8vw,
-            12px
-        );
-
-    font-weight: bold;
-
-    letter-spacing:
-        clamp(
-            1px,
-            0.25vw,
-            3px
-        );
-
-}
-
-
-.slope-value {
-
-    margin-top: 0;
-
-    color: #00aaff;
-
-    font-size:
-        clamp(
-            16px,
-            1.8vw,
-            28px
-        );
-
-    font-weight: 900;
-
-    line-height: 1;
-
-}
-
-
-.data-unit {
-
-    color: #ffffff;
-
-    font-size:
-        clamp(
-            6px,
-            0.65vw,
-            10px
-        );
-
-    font-weight: bold;
-
-}
-
-
-/* =========================================================
-   THROTTLE
-========================================================= */
-
-.throttle-panel {
-
-    grid-column: 1;
-
-    grid-row: 2 / 4;
-
-    display: flex;
-
-    flex-direction: column;
-
-    align-items: center;
-
-    justify-content: center;
-
-    padding: 5px;
-
-}
-
-
-.throttle-title {
-
-    color: #777;
-
-    font-size:
-        clamp(
-            6px,
-            0.8vw,
-            12px
-        );
-
-    font-weight: bold;
-
-    letter-spacing:
-        clamp(
-            0px,
-            0.15vw,
-            2px
-        );
-
-    margin-bottom: 8px;
-
-}
-
-
-.throttle-bar {
-
-    position: relative;
-
-    width:
-        clamp(
-            30px,
-            4vw,
-            70px
-        );
-
-    height: 75%;
-
-    border:
-        2px solid
-        #333;
-
-    background: #111;
-
-    display: flex;
-
-    align-items: flex-end;
-
-    overflow: hidden;
-
-}
-
-
-.throttle-fill {
-
-    width: 100%;
-
-    height: 0%;
-
-    background:
-        linear-gradient(
-            to top,
-            #0077ff,
-            #00d9ff
-        );
-
-    box-shadow:
-        0 0 20px
-        rgba(
-            0,
-            170,
-            255,
-            0.7
-        );
-
-    transition:
-        height 0.15s linear;
-
-}
-
-
-.throttle-value {
-
-    position: absolute;
-
-    left: 0;
-    right: 0;
-
-    bottom: 8px;
-
-    text-align: center;
-
-    font-size:
-        clamp(
-            9px,
-            1.5vw,
-            20px
-        );
-
-    font-weight: 900;
-
-    color: #ffffff;
-
-    text-shadow:
-        0 0 8px #000;
-
-}
-
-
-.throttle-label-bottom {
-
-    margin-top: 6px;
-
-    color: #777;
-
-    font-size:
-        clamp(
-            5px,
-            0.7vw,
-            10px
-        );
-
-    letter-spacing: 1px;
-
-}
-
-
-/* =========================================================
    CENTER AREA
 ========================================================= */
 
 .center-area {
 
-    grid-column: 2;
+    grid-column: 1 / 3;
 
     grid-row: 2 / 5;
 
@@ -1510,36 +1265,6 @@ and
     }
 
 
-    .slope-section {
-
-        height: 7%;
-
-        min-height: 25px;
-
-        gap: 5px;
-
-    }
-
-
-    .section-label {
-
-        font-size: 6px;
-
-    }
-
-
-    .slope-value {
-
-        font-size: 18px;
-
-    }
-
-
-    .data-unit {
-
-        font-size: 6px;
-
-    }
 
 }
 
@@ -1609,26 +1334,6 @@ and
 
     }
 
-
-    .section-label {
-
-        font-size: 6px;
-
-    }
-
-
-    .slope-value {
-
-        font-size: 16px;
-
-    }
-
-
-    .data-unit {
-
-        font-size: 5px;
-
-    }
 
 
     .speed-value {
@@ -1807,10 +1512,10 @@ and
 
     <!-- =====================================================
          RIGHT SIDE
-         MAP + SLOPE BOTTOM
+         MAP
     ===================================================== -->
 
-    <div class="panel slope-panel">
+    <div class="panel map-panel">
 
 
         <!-- =================================================
@@ -1832,65 +1537,6 @@ and
 
         </div>
 
-
-        <!-- =================================================
-             SLOPE
-        ================================================= -->
-
-        <div class="slope-section">
-
-            <div class="section-label">
-                SLOPE
-            </div>
-
-            <div
-                class="slope-value"
-                id="slope"
-            >
-                --
-            </div>
-
-            <div class="data-unit">
-                DEG
-            </div>
-
-        </div>
-
-    </div>
-
-
-    <!-- =====================================================
-         THROTTLE
-    ===================================================== -->
-
-    <div class="panel throttle-panel">
-
-        <div class="throttle-title">
-            THROTTLE %
-        </div>
-
-
-        <div class="throttle-bar">
-
-            <div
-                class="throttle-fill"
-                id="throttleFill"
-            ></div>
-
-
-            <div
-                class="throttle-value"
-                id="throttleValue"
-            >
-                0%
-            </div>
-
-        </div>
-
-
-        <div class="throttle-label-bottom">
-            0 — 100
-        </div>
 
     </div>
 
@@ -2134,16 +1780,6 @@ const speedElement =
         "speed"
     );
 
-const throttleFill =
-    document.getElementById(
-        "throttleFill"
-    );
-
-const throttleValue =
-    document.getElementById(
-        "throttleValue"
-    );
-
 const motorPowerElement =
     document.getElementById(
         "motorPower"
@@ -2177,11 +1813,6 @@ const decelerationElement =
 const distanceElement =
     document.getElementById(
         "distance"
-    );
-
-const slopeElement =
-    document.getElementById(
-        "slope"
     );
 
 const systemPanel =
@@ -2412,55 +2043,6 @@ socket.on(
 
 
         /* ==================================================
-           THROTTLE
-        ================================================== */
-
-        if (
-            data.throttle !== undefined
-        ) {
-
-            let throttle =
-                Number(
-                    data.throttle
-                );
-
-
-            if (
-                !Number.isFinite(
-                    throttle
-                )
-            ) {
-
-                throttle = 0;
-
-            }
-
-
-            throttle =
-                Math.max(
-                    0,
-                    Math.min(
-                        100,
-                        throttle
-                    )
-                );
-
-
-            throttleFill.style.height =
-                throttle
-                +
-                "%";
-
-
-            throttleValue.textContent =
-                throttle.toFixed(1)
-                +
-                "%";
-
-        }
-
-
-        /* ==================================================
            MOTOR POWER
         ================================================== */
 
@@ -2598,25 +2180,6 @@ socket.on(
 
 
         /* ==================================================
-           SLOPE
-        ================================================== */
-
-        if (
-            data.slope !== undefined
-        ) {
-
-            slopeElement.textContent =
-                numberValue(
-                    data.slope,
-                    1
-                )
-                +
-                "°";
-
-        }
-
-
-        /* ==================================================
            SYSTEM STATUS
         ================================================== */
 
@@ -2687,40 +2250,6 @@ function updateSystemStatus(
 
         message =
             "FUEL CELL ERROR";
-
-    }
-
-
-    /* =====================================================
-       HYDROGEN LEAK
-    ===================================================== */
-
-    if (
-        data.fc
-        &&
-        data.fc.h2_leak_volts !== undefined
-    ) {
-
-        const leak =
-            Number(
-                data.fc.h2_leak_volts
-            );
-
-
-        if (
-            Number.isFinite(
-                leak
-            )
-            &&
-            leak >= 2.5
-        ) {
-
-            warning = true;
-
-            message =
-                "HYDROGEN LEAK WARNING";
-
-        }
 
     }
 

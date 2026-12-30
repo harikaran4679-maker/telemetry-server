@@ -958,6 +958,15 @@ mqttClient.on(
 
             }
 
+            // Drop retired fields from older devices before caching or broadcasting.
+            delete data.throttle;
+            delete data.slope;
+            if (data.fc && typeof data.fc === "object") {
+                delete data.fc.h2_leak_volts;
+                delete data.fc.batt_current;
+                delete data.fc.batt_power;
+                delete data.fc.batt_energy;
+            }
 
             // ==================================================
             // GENERATE TELEMETRY ID
@@ -1045,12 +1054,6 @@ mqttClient.on(
             );
 
             console.log(
-                `Throttle: ${
-                    telemetry.throttle
-                } %`
-            );
-
-            console.log(
                 `Motor Power: ${
                     telemetry.m_power
                 } W`
@@ -1067,31 +1070,6 @@ mqttClient.on(
                     telemetry.fc?.batt_voltage
                 } V`
             );
-
-            console.log(
-                `Battery Current: ${
-                    telemetry.fc?.batt_current
-                } A`
-            );
-
-            console.log(
-                `Battery Power: ${
-                    telemetry.fc?.batt_power
-                } W`
-            );
-
-            console.log(
-                `Battery Energy: ${
-                    telemetry.fc?.batt_energy
-                } J`
-            );
-
-            console.log(
-                `Slope: ${
-                    telemetry.slope
-                } deg`
-            );
-
 
             // ==================================================
             // GPS
@@ -1197,12 +1175,6 @@ mqttClient.on(
 
                 addFloatField(
                     point,
-                    "throttle",
-                    telemetry.throttle
-                );
-
-                addFloatField(
-                    point,
                     "accel",
                     telemetry.accel
                 );
@@ -1211,12 +1183,6 @@ mqttClient.on(
                     point,
                     "decel",
                     telemetry.decel
-                );
-
-                addFloatField(
-                    point,
-                    "slope",
-                    telemetry.slope
                 );
 
                 addFloatField(
@@ -1297,12 +1263,6 @@ mqttClient.on(
 
                     addFloatField(
                         point,
-                        "fc_h2_leak_volts",
-                        telemetry.fc.h2_leak_volts
-                    );
-
-                    addFloatField(
-                        point,
                         "fc_env_temp",
                         telemetry.fc.env_temp
                     );
@@ -1316,24 +1276,6 @@ mqttClient.on(
                         point,
                         "fc_batt_voltage",
                         telemetry.fc.batt_voltage
-                    );
-
-                    addFloatField(
-                        point,
-                        "fc_batt_current",
-                        telemetry.fc.batt_current
-                    );
-
-                    addFloatField(
-                        point,
-                        "fc_batt_power",
-                        telemetry.fc.batt_power
-                    );
-
-                    addFloatField(
-                        point,
-                        "fc_batt_energy",
-                        telemetry.fc.batt_energy
                     );
 
                     addIntegerField(
