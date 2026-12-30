@@ -1934,6 +1934,10 @@
                 warnings.push("Fuel cell stack temperature above 40 °C");
             }
 
+            if (Number(data.fc?.env_temp) > 30) {
+                warnings.push("Fuel cell ambient temperature above 30 °C");
+            }
+
             const warning = document.getElementById("warning");
             const warningMessage = document.getElementById("warningMessage");
             const message = warnings.length ? warnings.join("\n") : "NORMAL";
